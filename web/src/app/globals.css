@@ -1,0 +1,65 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Tokens from docs/frontend/03-design-system.md. Light mode only in version 1. */
+@theme {
+  --color-tarp: #1d45c9;
+  --color-tarp-deep: #142f8f;
+  --color-tag: #ffd02b;
+  --color-ink: #0e1643;
+  /* Secondary TEXT, unlike stock shadcn/ui where `muted` is a background.
+     In components added with `shadcn add`, change bg-muted to bg-mat. */
+  --color-muted: #525873;
+  --color-line: #c9cdda;
+  --color-mat: #eef0f4;
+  --color-paper: #ffffff;
+  --color-chili: #c41e3a;
+  --color-leaf: #0b6b43;
+  --radius-control: 6px;
+
+  --breakpoint-sm: 37.5rem; /* 600px; lg is already 1024px */
+}
+
+/* `inline`: next/font sets these variables on <html>, below :root. */
+@theme inline {
+  --font-display: var(--font-bricolage);
+  --font-sans: var(--font-instrument);
+}
+
+/* shadcn/ui names mapped onto the tokens. */
+@theme {
+  --color-background: var(--color-paper);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-paper);
+  --color-card-foreground: var(--color-ink);
+  --color-popover: var(--color-paper);
+  --color-popover-foreground: var(--color-ink);
+  --color-primary: var(--color-tarp);
+  --color-primary-foreground: var(--color-paper);
+  --color-secondary: var(--color-mat);
+  --color-secondary-foreground: var(--color-ink);
+  --color-muted-foreground: var(--color-muted);
+  --color-accent: var(--color-mat);
+  --color-accent-foreground: var(--color-ink);
+  --color-destructive: var(--color-chili);
+  --color-border: var(--color-line);
+  --color-input: var(--color-ink);
+  --color-ring: var(--color-ink);
+  --radius-sm: var(--radius-control);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-control);
+}
+
+@layer base {
+  * {
+    @apply border-line;
+  }
+  body {
+    @apply bg-paper font-sans text-ink;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+}

@@ -1,0 +1,8 @@
+package: openapi
+output: internal/gen/openapi/openapi.gen.go
+generate:
+  gin-server: true
+  models: true
+output-options:
+  # Keep shared schemas such as Pagination before any path refers to them.
+  skip-prune: true

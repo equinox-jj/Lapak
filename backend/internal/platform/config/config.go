@@ -1,0 +1,49 @@
+// Package config reads settings from the environment once, at startup.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+
+	"go.uber.org/fx"
+)
+
+var Module = fx.Module("config", fx.Provide(Load))
+
+type Config struct {
+	DatabaseURL string
+	// DBMaxConns times the number of processes must stay below the server's limit.
+	DBMaxConns int32
+	RedisURL   string
+	HTTPAddr   string
+}
+
+func Load() (Config, error) {
+	c := Config{
+		DatabaseURL: os.Getenv("DATABASE_URL"),
+		RedisURL:    os.Getenv("REDIS_URL"),
+		HTTPAddr:    or(os.Getenv("HTTP_ADDR"), ":8080"),
+	}
+	var errs []error
+	if c.DatabaseURL == "" {
+		errs = append(errs, errors.New("DATABASE_URL is required"))
+	}
+	if c.RedisURL == "" {
+		errs = append(errs, errors.New("REDIS_URL is required"))
+	}
+	n, err := strconv.ParseInt(or(os.Getenv("DB_MAX_CONNS"), "10"), 10, 32)
+	if err != nil || n < 1 {
+		errs = append(errs, fmt.Errorf("DB_MAX_CONNS must be a positive number, got %q", os.Getenv("DB_MAX_CONNS")))
+	}
+	c.DBMaxConns = int32(n)
+	return c, errors.Join(errs...)
+}
+
+func or(v, fallback string) string {
+	if v == "" {
+		return fallback
+	}
+	return v
+}

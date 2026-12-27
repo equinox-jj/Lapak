@@ -1,0 +1,79 @@
+# The contract. Edit this first, then run `make generate`.
+# OpenAPI 3.0 because oapi-codegen does not fully support 3.1.
+# Business endpoints go under /v1; probes stay at the root.
+openapi: 3.0.3
+info:
+  title: Lapak API
+  version: 1.0.0
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: The process is alive
+      tags: [Operations]
+      responses:
+        "200":
+          description: Alive
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthResponse" }
+  /readyz:
+    get:
+      operationId: getReadiness
+      summary: PostgreSQL is migrated and Redis is reachable
+      tags: [Operations]
+      responses:
+        "200":
+          description: Ready to serve traffic
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthResponse" }
+        "503": { $ref: "#/components/responses/Problem" }
+components:
+  responses:
+    Problem:
+      description: Error in RFC 9457 problem details format
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    # Success bodies wrap their payload in `data`; lists add `pagination`.
+    # Keep these in step with backend/internal/httpx/response.go.
+    HealthResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Health" }
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok] }
+    Pagination:
+      type: object
+      required: [limit, hasMore]
+      properties:
+        limit: { type: integer }
+        nextCursor: { type: string, description: Omitted on the last page }
+        hasMore: { type: boolean }
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field: { type: string }
+        code: { type: string }
+        message: { type: string }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, example: VALIDATION_ERROR }
+        traceId: { type: string }
+        errors:
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }

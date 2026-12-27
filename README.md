@@ -1,0 +1,49 @@
+# Lapak
+
+A marketplace of small shops: Go API, Next.js web app, and a Flutter app for Android and iOS.
+
+| Path | What it is |
+|---|---|
+| `api/openapi.yaml` | The API contract. Change it first, then run `make generate`. |
+| `backend/` | Go API and worker (Gin, Uber Fx, sqlc, goose) |
+| `web/` | Next.js, TypeScript, Tailwind, shadcn/ui |
+| `mobile/` | Flutter, Riverpod, go_router, Dio |
+| `docs/` | Requirements, architecture, design system and the build plan |
+
+This is project setup only: the apps start and connect, and no features or UI components exist yet.
+`docs/backend/08-implementation-plan.md` has the build order.
+
+## Run it
+
+Needs Docker, Go 1.27, Node 26, Flutter 3.50, sqlc 1.31.1 and golangci-lint 2.15.
+
+```sh
+make up                                   # API on :8090, PostgreSQL :5434, Redis :6380, storage :9100 (console :9101)
+curl localhost:8090/readyz
+
+cd web && npm install && npm run dev      # http://localhost:3000
+cd mobile && flutter run                  # iOS simulator or Android
+```
+
+An Android device or emulator reaches the API after `adb reverse tcp:8090 tcp:8090`. A physical iPhone needs your
+computer's address and a published port: `flutter run --dart-define=API_URL=http://<address>:8090`, and the `api`
+port in `docker-compose.yml` bound to `0.0.0.0`.
+
+## Work on it
+
+```sh
+make generate          # Go, TypeScript and Dart code; commit the result
+make lint
+make test
+make test-integration  # after make up; uses its own database
+make migrate           # apply new files in backend/db/migrations
+make down
+```
+
+## Adding a backend feature
+
+1. Add the operations to `api/openapi.yaml` under `/v1`, and queries to `backend/db/queries/<module>.sql`. Run `make generate-backend`.
+2. Create `backend/internal/modules/<module>/` as described in `docs/backend/07-architecture.md`, section 4.2.
+3. Embed the module's `*Handler` in `server` in `backend/cmd/api/main.go` and add its `Module`. The build fails until
+   every operation in the contract is implemented, so modules do not register routes themselves.
+4. Return `apperr` errors from services. `httpx.Fail` turns the code into a status; add new codes to its table.
