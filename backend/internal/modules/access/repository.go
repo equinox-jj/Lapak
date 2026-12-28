@@ -168,3 +168,70 @@ func (r *Repository) AssignAdmin(ctx context.Context, tx pgx.Tx, userID uuid.UUI
 
 	return nil
 }
+
+func (r *Repository) UserExists(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, error) {
+	found, err := r.queries.WithTx(tx).UserExists(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("find user: %w", err)
+	}
+
+	return found, nil
+}
+
+func (r *Repository) StoreExists(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, error) {
+	found, err := r.queries.WithTx(tx).StoreExists(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("find store: %w", err)
+	}
+
+	return found, nil
+}
+
+func (r *Repository) Assignments(ctx context.Context, tx pgx.Tx, userID uuid.UUID) ([]Assignment, error) {
+	rows, err := r.queries.WithTx(tx).ListAssignments(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list assignments: %w", err)
+	}
+
+	assignments := make([]Assignment, len(rows))
+	for i, row := range rows {
+		assignments[i] = Assignment(row)
+	}
+
+	return assignments, nil
+}
+
+// InsertAssignment returns ErrRoleAssigned when the user already has the role.
+func (r *Repository) InsertAssignment(ctx context.Context, tx pgx.Tx, a Assignment) (uuid.UUID, error) {
+	id, err := r.queries.WithTx(tx).InsertUserRole(ctx, db.InsertUserRoleParams{
+		UserID:  a.UserID,
+		RoleID:  a.RoleID,
+		StoreID: a.StoreID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.UUID{}, ErrRoleAssigned
+	}
+	if err != nil {
+		return uuid.UUID{}, fmt.Errorf("assign role: %w", err)
+	}
+
+	return id, nil
+}
+
+// DeleteAssignment returns the code and store of the removed role, or
+// ErrAssignmentNotFound unless the user has this assignment.
+func (r *Repository) DeleteAssignment(
+	ctx context.Context,
+	tx pgx.Tx,
+	userID, id uuid.UUID,
+) (code string, storeID *uuid.UUID, err error) {
+	row, err := r.queries.WithTx(tx).DeleteUserRole(ctx, db.DeleteUserRoleParams{ID: id, UserID: userID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, ErrAssignmentNotFound
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("remove role: %w", err)
+	}
+
+	return row.Code, row.StoreID, nil
+}

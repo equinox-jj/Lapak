@@ -14,7 +14,12 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 )
 
-const maxEmailLen = 254
+const (
+	maxEmailLen = 254
+
+	defaultPageLimit = 20
+	maxPageLimit     = 100
+)
 
 // Fields collects every invalid field of a request. The zero value is ready to
 // use. Trim values before checking them.
@@ -97,6 +102,22 @@ func (f *Fields) OptionalURL(name, value string, maxLen int) {
 	if u, err := url.Parse(value); err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		f.invalidFormat(name, "Must be a web address that starts with https://.")
 	}
+}
+
+// PageLimit returns the limit of a list, or the default when it was left out.
+func (f *Fields) PageLimit(limit *int) int {
+	switch {
+	case limit == nil:
+		return defaultPageLimit
+	case *limit < 1 || *limit > maxPageLimit:
+		f.Add(apperr.Field{
+			Name:    "limit",
+			Code:    "OUT_OF_RANGE",
+			Message: "Must be from 1 to " + strconv.Itoa(maxPageLimit) + ".",
+		})
+	}
+
+	return *limit
 }
 
 // IsEmail refuses forms with a display name, such as "Name <a@b.c>".

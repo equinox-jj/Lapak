@@ -58,3 +58,27 @@ SELECT EXISTS (
   JOIN permissions p ON p.id = rp.permission_id
   WHERE p.code = 'role:manage' AND ur.store_id IS NULL AND u.status = 'active'
 );
+
+-- name: UserExists :one
+SELECT EXISTS (SELECT FROM users WHERE id = @id AND status <> 'deleted');
+
+-- name: StoreExists :one
+SELECT EXISTS (SELECT FROM stores WHERE id = @id);
+
+-- name: ListAssignments :many
+SELECT ur.id, ur.user_id, ur.role_id, r.code AS role_code, r.name AS role_name, ur.store_id
+FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+WHERE ur.user_id = @user_id
+ORDER BY ur.store_id NULLS FIRST, r.code;
+
+-- name: InsertUserRole :one
+-- Returns no row when the user already has the role there.
+INSERT INTO user_roles (user_id, role_id, store_id)
+VALUES (@user_id, @role_id, @store_id)
+ON CONFLICT (user_id, role_id, store_id) DO NOTHING
+RETURNING id;
+
+-- name: DeleteUserRole :one
+DELETE FROM user_roles ur
+WHERE ur.id = @id AND ur.user_id = @user_id
+RETURNING (SELECT r.code FROM roles r WHERE r.id = ur.role_id)::text AS code, ur.store_id;

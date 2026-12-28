@@ -70,6 +70,54 @@ type AddressesResponse struct {
 	Data []Address `json:"data"`
 }
 
+// AssignRoleRequest defines model for AssignRoleRequest.
+type AssignRoleRequest struct {
+	// RoleId UUID
+	RoleId string `json:"roleId"`
+
+	// StoreId UUID. Required for a store role, refused for a platform role.
+	StoreId *string `json:"storeId,omitempty"`
+}
+
+// AuditActor Omitted when the system acted
+type AuditActor struct {
+	FullName string `json:"fullName"`
+
+	// Id UUID
+	Id string `json:"id"`
+}
+
+// AuditChanges defines model for AuditChanges.
+type AuditChanges struct {
+	// After Omitted when something was removed
+	After *map[string]any `json:"after,omitempty"`
+
+	// Before Omitted when something was added
+	Before *map[string]any `json:"before,omitempty"`
+}
+
+// AuditLog defines model for AuditLog.
+type AuditLog struct {
+	// Action Example: role.update
+	Action string `json:"action"`
+
+	// Actor Omitted when the system acted
+	Actor     *AuditActor   `json:"actor,omitempty"`
+	Changes   *AuditChanges `json:"changes,omitempty"`
+	CreatedAt time.Time     `json:"createdAt"`
+	EntityId  string        `json:"entityId"`
+
+	// EntityType Example: role
+	EntityType string `json:"entityType"`
+	Id         string `json:"id"`
+}
+
+// AuditLogsResponse defines model for AuditLogsResponse.
+type AuditLogsResponse struct {
+	Data       []AuditLog `json:"data"`
+	Pagination Pagination `json:"pagination"`
+}
+
 // CreateAddressRequest defines model for CreateAddressRequest.
 type CreateAddressRequest struct {
 	// City Example: Bandung
@@ -237,6 +285,33 @@ type Role struct {
 	Scope RoleScope `json:"scope"`
 }
 
+// RoleAssignment defines model for RoleAssignment.
+type RoleAssignment struct {
+	// Id UUID
+	Id string `json:"id"`
+
+	// RoleCode Example: store_staff
+	RoleCode string `json:"roleCode"`
+	RoleId   string `json:"roleId"`
+
+	// RoleName Example: Store staff
+	RoleName string `json:"roleName"`
+
+	// StoreId Omitted for platform roles
+	StoreId *string `json:"storeId,omitempty"`
+	UserId  string  `json:"userId"`
+}
+
+// RoleAssignmentResponse defines model for RoleAssignmentResponse.
+type RoleAssignmentResponse struct {
+	Data RoleAssignment `json:"data"`
+}
+
+// RoleAssignmentsResponse defines model for RoleAssignmentsResponse.
+type RoleAssignmentsResponse struct {
+	Data []RoleAssignment `json:"data"`
+}
+
 // RoleResponse defines model for RoleResponse.
 type RoleResponse struct {
 	Data Role `json:"data"`
@@ -368,11 +443,27 @@ type RateLimited = Problem
 // TokensIssued defines model for TokensIssued.
 type TokensIssued = TokensResponse
 
+// ListAuditLogsParams defines parameters for ListAuditLogs.
+type ListAuditLogsParams struct {
+	// Actor ID of the user who acted
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Entity A type such as `role`, or one entity as `type:id`
+	Entity *string `form:"entity,omitempty" json:"entity,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
 type CreateRoleJSONRequestBody = CreateRoleRequest
 
 // UpdateRoleJSONRequestBody defines body for UpdateRole for application/json ContentType.
 type UpdateRoleJSONRequestBody = UpdateRoleRequest
+
+// AssignRoleJSONRequestBody defines body for AssignRole for application/json ContentType.
+type AssignRoleJSONRequestBody = AssignRoleRequest
 
 // ForgotPasswordJSONRequestBody defines body for ForgotPassword for application/json ContentType.
 type ForgotPasswordJSONRequestBody = ForgotPasswordRequest
@@ -409,6 +500,9 @@ type ServerInterface interface {
 	// GetReadiness PostgreSQL is migrated and Redis is reachable
 	// (GET /readyz)
 	GetReadiness(c *gin.Context)
+	// ListAuditLogs Admin actions, newest first
+	// (GET /v1/admin/audit-logs)
+	ListAuditLogs(c *gin.Context, params ListAuditLogsParams)
 	// ListPermissions Every permission a role can have
 	// (GET /v1/admin/permissions)
 	ListPermissions(c *gin.Context)
@@ -424,6 +518,15 @@ type ServerInterface interface {
 	// UpdateRole Replace a role's name and permissions. The code and scope never change.
 	// (PUT /v1/admin/roles/{id})
 	UpdateRole(c *gin.Context, id string)
+	// ListUserRoles The roles a user has, platform roles first
+	// (GET /v1/admin/users/{id}/roles)
+	ListUserRoles(c *gin.Context, id string)
+	// AssignRole Give a user a role. It applies on their next request.
+	// (POST /v1/admin/users/{id}/roles)
+	AssignRole(c *gin.Context, id string)
+	// RemoveRole Take a role from a user. Refused for the last user who can manage roles.
+	// (DELETE /v1/admin/users/{id}/roles/{assignmentId})
+	RemoveRole(c *gin.Context, id string, assignmentId string)
 	// ForgotPassword Email a password reset link. The response is the same whether or not the account exists.
 	// (POST /v1/auth/forgot-password)
 	ForgotPassword(c *gin.Context)
@@ -504,6 +607,57 @@ func (siw *ServerInterfaceWrapper) GetReadiness(c *gin.Context) {
 	}
 
 	siw.Handler.GetReadiness(c)
+}
+
+// ListAuditLogs operation middleware
+func (siw *ServerInterfaceWrapper) ListAuditLogs(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAuditLogsParams
+
+	// ------------- Optional query parameter "actor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor", c.Request.URL.Query(), &params.Actor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter actor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "entity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "entity", c.Request.URL.Query(), &params.Entity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter entity: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListAuditLogs(c, params)
 }
 
 // ListPermissions operation middleware
@@ -593,6 +747,90 @@ func (siw *ServerInterfaceWrapper) UpdateRole(c *gin.Context) {
 	}
 
 	siw.Handler.UpdateRole(c, id)
+}
+
+// ListUserRoles operation middleware
+func (siw *ServerInterfaceWrapper) ListUserRoles(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListUserRoles(c, id)
+}
+
+// AssignRole operation middleware
+func (siw *ServerInterfaceWrapper) AssignRole(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.AssignRole(c, id)
+}
+
+// RemoveRole operation middleware
+func (siw *ServerInterfaceWrapper) RemoveRole(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "assignmentId" -------------
+	var assignmentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "assignmentId", c.Param("assignmentId"), &assignmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter assignmentId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RemoveRole(c, id, assignmentId)
 }
 
 // ForgotPassword operation middleware
@@ -875,4 +1113,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/admin/roles", wrapper.CreateRole)
 	router.DELETE(options.BaseURL+"/v1/admin/roles/:id", wrapper.DeleteRole)
 	router.PUT(options.BaseURL+"/v1/admin/roles/:id", wrapper.UpdateRole)
+	router.GET(options.BaseURL+"/v1/admin/users/:id/roles", wrapper.ListUserRoles)
+	router.POST(options.BaseURL+"/v1/admin/users/:id/roles", wrapper.AssignRole)
+	router.DELETE(options.BaseURL+"/v1/admin/users/:id/roles/:assignmentId", wrapper.RemoveRole)
+	router.GET(options.BaseURL+"/v1/admin/audit-logs", wrapper.ListAuditLogs)
 }

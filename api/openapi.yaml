@@ -354,6 +354,86 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/admin/users/{id}/roles:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listUserRoles
+      summary: The roles a user has, platform roles first
+      tags: [Admin]
+      x-permission: role:manage
+      responses:
+        "200":
+          description: Every role of the user, so there is no pagination
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RoleAssignmentsResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: assignRole
+      summary: Give a user a role. It applies on their next request.
+      tags: [Admin]
+      x-permission: role:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssignRoleRequest" }
+      responses:
+        "201":
+          description: Role assigned
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RoleAssignmentResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/users/{id}/roles/{assignmentId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: assignmentId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: removeRole
+      summary: Take a role from a user. Refused for the last user who can manage roles.
+      tags: [Admin]
+      x-permission: role:manage
+      responses:
+        "204": { description: Role removed }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/admin/audit-logs:
+    get:
+      operationId: listAuditLogs
+      summary: Admin actions, newest first
+      tags: [Admin]
+      x-permission: audit:read
+      parameters:
+        - { name: actor, in: query, description: ID of the user who acted, schema: { type: string } }
+        - name: entity
+          in: query
+          description: A type such as `role`, or one entity as `type:id`
+          schema: { type: string }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditLogsResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -609,6 +689,65 @@ components:
         permissions:
           type: array
           items: { type: string }
+    AssignRoleRequest:
+      type: object
+      required: [roleId]
+      properties:
+        roleId: { type: string, description: UUID }
+        storeId: { type: string, description: "UUID. Required for a store role, refused for a platform role." }
+    RoleAssignmentResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/RoleAssignment" }
+    RoleAssignmentsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/RoleAssignment" }
+    RoleAssignment:
+      type: object
+      required: [id, userId, roleId, roleCode, roleName]
+      properties:
+        id: { type: string, description: UUID }
+        userId: { type: string }
+        roleId: { type: string }
+        roleCode: { type: string, example: store_staff }
+        roleName: { type: string, example: Store staff }
+        storeId: { type: string, description: Omitted for platform roles }
+    AuditLogsResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/AuditLog" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    AuditLog:
+      type: object
+      required: [id, action, entityType, entityId, createdAt]
+      properties:
+        id: { type: string }
+        actor: { $ref: "#/components/schemas/AuditActor" }
+        action: { type: string, example: role.update }
+        entityType: { type: string, example: role }
+        entityId: { type: string }
+        changes: { $ref: "#/components/schemas/AuditChanges" }
+        createdAt: { type: string, format: date-time }
+    AuditActor:
+      type: object
+      description: Omitted when the system acted
+      required: [id, fullName]
+      properties:
+        id: { type: string, description: UUID }
+        fullName: { type: string }
+    AuditChanges:
+      type: object
+      properties:
+        before: { type: object, additionalProperties: true, description: Omitted when something was added }
+        after: { type: object, additionalProperties: true, description: Omitted when something was removed }
     Pagination:
       type: object
       required: [limit, hasMore]

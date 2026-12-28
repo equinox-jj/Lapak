@@ -79,3 +79,17 @@ func TestFieldsReportsEveryProblem(t *testing.T) {
 		t.Errorf("got %+v", f.Err())
 	}
 }
+
+func TestPageLimit(t *testing.T) {
+	for limit, valid := range map[int]bool{0: false, 1: true, 100: true, 101: false} {
+		var f Fields
+		if got := f.PageLimit(&limit); got != limit || (f.Err() == nil) != valid {
+			t.Errorf("%d: got %d, %v", limit, got, f.Err())
+		}
+	}
+
+	var f Fields
+	if got := f.PageLimit(nil); got != 20 || f.Err() != nil {
+		t.Errorf("default: got %d, %v", got, f.Err())
+	}
+}
