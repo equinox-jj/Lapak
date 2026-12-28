@@ -56,6 +56,8 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Problem" }
   /v1/auth/verify-email:
     post:
       operationId: verifyEmail
@@ -87,6 +89,8 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Problem" }
   /v1/auth/refresh:
     post:
       operationId: refresh
@@ -126,6 +130,8 @@ paths:
       responses:
         "204": { description: A link is sent if the account exists }
         "400": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Problem" }
   /v1/auth/reset-password:
     post:
       operationId: resetPassword
@@ -141,10 +147,19 @@ paths:
         "204": { description: Password changed }
         "400": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   responses:
+    RateLimited:
+      description: Too many requests
+      headers:
+        Retry-After: { description: Seconds to wait, schema: { type: integer } }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     TokensIssued:
       description: A new access token and refresh token
       content:

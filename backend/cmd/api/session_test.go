@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -25,11 +26,18 @@ type client struct {
 	engine *gin.Engine
 	pool   *pgxpool.Pool
 	email  string
+	ip     string // its own, so that tests do not share rate limits
+}
+
+func (c *client) newIP() {
+	b := uuid.New()
+	c.ip = netip.AddrFrom4([4]byte(b[:4])).String()
 }
 
 func newClient(t *testing.T) *client {
 	t.Helper()
 	c := &client{t: t, email: uuid.NewString() + "@example.com"}
+	c.newIP()
 	newAPI(t, &c.engine, &c.pool)
 	c.expect(c.post("register", "", `{"email":"`+c.email+`","password":"`+password+`","fullName":"Budi"}`), 201, "")
 	return c
@@ -37,6 +45,7 @@ func newClient(t *testing.T) *client {
 
 func (c *client) post(operation, accessToken, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/v1/auth/"+operation, strings.NewReader(body))
+	req.RemoteAddr = c.ip + ":1234"
 	if accessToken != "" {
 		req.Header.Set("Authorization", "Bearer "+accessToken)
 	}

@@ -69,6 +69,7 @@ func TestResetPassword(t *testing.T) {
 	c.expect(c.reset(token, "short"), 422, "VALIDATION_ERROR")
 	c.tokens(c.login(c.email, password)) // nothing has changed yet
 
+	c.newIP() // more tries than the rate limit allows
 	c.expect(c.reset(token, newPassword), 204, "")
 	c.expect(c.reset(token, newPassword), 400, "INVALID_TOKEN")
 	c.expect(c.reset(otherLink, newPassword), 400, "INVALID_TOKEN")

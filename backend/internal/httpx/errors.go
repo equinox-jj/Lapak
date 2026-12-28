@@ -3,7 +3,9 @@ package httpx
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -77,6 +79,9 @@ func writeProblem(c *gin.Context, status int, e *apperr.Error) {
 	}
 	for _, f := range e.Fields {
 		p.Errors = append(p.Errors, FieldError{Field: f.Name, Code: f.Code, Message: f.Message})
+	}
+	if e.RetryAfter > 0 {
+		c.Header("Retry-After", strconv.Itoa(int(math.Ceil(e.RetryAfter.Seconds()))))
 	}
 	Error(c.Writer, p)
 }

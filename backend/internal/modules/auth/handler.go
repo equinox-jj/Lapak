@@ -3,23 +3,43 @@ package auth
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/ratelimit"
 )
 
 type Handler struct {
 	service *Service
+	limiter *ratelimit.Limiter
 }
 
-func NewHandler(service *Service) *Handler { return &Handler{service: service} }
+func NewHandler(service *Service, limiter *ratelimit.Limiter) *Handler {
+	return &Handler{service: service, limiter: limiter}
+}
+
+// limit allows 5 requests a minute per operation, IP and email. The email is
+// empty for operations that have none. It reports whether to continue.
+func (h *Handler) limit(c *gin.Context, operation, email string) bool {
+	rule := ratelimit.Rule{Name: operation, Max: 5, Window: time.Minute}
+	email = strings.ToLower(strings.TrimSpace(email))
+	if err := h.limiter.Allow(c.Request.Context(), rule, httpx.ClientNetwork(c), email); err != nil {
+		httpx.Fail(c, err)
+		return false
+	}
+	return true
+}
 
 func (h *Handler) Register(c *gin.Context) {
 	var req openapi.RegisterRequest
 	if err := httpx.Decode(c, &req); err != nil {
 		httpx.Fail(c, err)
+		return
+	}
+	if !h.limit(c, "register", req.Email) {
 		return
 	}
 	user, err := h.service.Register(c.Request.Context(), RegisterInput{
@@ -55,6 +75,9 @@ func (h *Handler) Login(c *gin.Context) {
 	var req openapi.LoginRequest
 	if err := httpx.Decode(c, &req); err != nil {
 		httpx.Fail(c, err)
+		return
+	}
+	if !h.limit(c, "login", req.Email) {
 		return
 	}
 	in := LoginInput{Email: req.Email, Password: req.Password}
@@ -117,6 +140,9 @@ func (h *Handler) ForgotPassword(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+	if !h.limit(c, "forgot-password", req.Email) {
+		return
+	}
 	if err := h.service.RequestPasswordReset(c.Request.Context(), req.Email); err != nil {
 		httpx.Fail(c, err)
 		return
@@ -128,6 +154,9 @@ func (h *Handler) ResetPassword(c *gin.Context) {
 	var req openapi.ResetPasswordRequest
 	if err := httpx.Decode(c, &req); err != nil {
 		httpx.Fail(c, err)
+		return
+	}
+	if !h.limit(c, "reset-password", "") {
 		return
 	}
 	if err := h.service.ResetPassword(c.Request.Context(), req.Token, req.Password); err != nil {

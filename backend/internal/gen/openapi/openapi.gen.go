@@ -137,6 +137,9 @@ type VerifyEmailRequest struct {
 	Token string `json:"token"`
 }
 
+// RateLimited defines model for RateLimited.
+type RateLimited = Problem
+
 // TokensIssued defines model for TokensIssued.
 type TokensIssued = TokensResponse
 

@@ -13,6 +13,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/platform/httpserver"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/observability"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/postgres"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/ratelimit"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/redis"
 )
 
@@ -50,6 +51,7 @@ func options() fx.Option {
 		config.Module,
 		postgres.Module,
 		redis.Module,
+		ratelimit.Module,
 		httpserver.Module,
 		auth.Module,
 		fx.Invoke(func(r *gin.Engine, s server) {
