@@ -24,6 +24,23 @@ type server struct {
 	*auth.Handler
 }
 
+// publicRoutes work without an access token; every other route needs one. Keep
+// it in step with `security: []` in openapi.yaml, which the generator ignores.
+var publicRoutes = map[string]bool{
+	"GET /healthz":               true,
+	"GET /readyz":                true,
+	"POST /v1/auth/register":     true,
+	"POST /v1/auth/verify-email": true,
+	"POST /v1/auth/login":        true,
+	"POST /v1/auth/refresh":      true,
+}
+
+func (s server) authenticate(c *gin.Context) {
+	if !publicRoutes[c.Request.Method+" "+c.FullPath()] {
+		s.Authenticate(c)
+	}
+}
+
 func options() fx.Option {
 	return fx.Options(
 		fx.StopTimeout(30*time.Second),
@@ -33,7 +50,11 @@ func options() fx.Option {
 		redis.Module,
 		httpserver.Module,
 		auth.Module,
-		fx.Invoke(func(r *gin.Engine, s server) { openapi.RegisterHandlers(r, s) }),
+		fx.Invoke(func(r *gin.Engine, s server) {
+			openapi.RegisterHandlersWithOptions(r, s, openapi.GinServerOptions{
+				Middlewares: []openapi.MiddlewareFunc{s.authenticate},
+			})
+		}),
 	)
 }
 

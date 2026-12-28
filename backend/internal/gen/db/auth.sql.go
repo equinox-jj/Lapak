@@ -52,6 +52,80 @@ func (q *Queries) GetActiveUser(ctx context.Context, id uuid.UUID) (User, error)
 	return i, err
 }
 
+const getSession = `-- name: GetSession :one
+SELECT s.id, s.user_id, s.refresh_token_hash, u.status AS user_status,
+       (s.revoked_at IS NULL AND s.expires_at > now())::boolean AS active
+FROM sessions s JOIN users u ON u.id = s.user_id
+WHERE s.id = $1
+`
+
+type GetSessionRow struct {
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	RefreshTokenHash string
+	UserStatus       string
+	Active           bool
+}
+
+func (q *Queries) GetSession(ctx context.Context, id uuid.UUID) (GetSessionRow, error) {
+	row := q.db.QueryRow(ctx, getSession, id)
+	var i GetSessionRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.RefreshTokenHash,
+		&i.UserStatus,
+		&i.Active,
+	)
+	return i, err
+}
+
+const getUserByEmail = `-- name: GetUserByEmail :one
+SELECT id, email, password_hash, full_name, phone, avatar_url, status, email_verified_at, created_at, updated_at FROM users WHERE email = $1
+`
+
+func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByEmail, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.FullName,
+		&i.Phone,
+		&i.AvatarUrl,
+		&i.Status,
+		&i.EmailVerifiedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertSession = `-- name: InsertSession :exec
+INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, expires_at)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertSessionParams struct {
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	RefreshTokenHash string
+	DeviceName       *string
+	ExpiresAt        time.Time
+}
+
+func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) error {
+	_, err := q.db.Exec(ctx, insertSession,
+		arg.ID,
+		arg.UserID,
+		arg.RefreshTokenHash,
+		arg.DeviceName,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const insertUser = `-- name: InsertUser :one
 INSERT INTO users (email, password_hash, full_name)
 VALUES ($1, $2, $3)
@@ -103,6 +177,60 @@ func (q *Queries) InsertVerificationToken(ctx context.Context, arg InsertVerific
 		arg.TokenHash,
 		arg.ExpiresAt,
 	)
+	return err
+}
+
+const lockSession = `-- name: LockSession :one
+SELECT s.id, s.user_id, s.refresh_token_hash, u.status AS user_status,
+       (s.revoked_at IS NULL AND s.expires_at > now())::boolean AS active
+FROM sessions s JOIN users u ON u.id = s.user_id
+WHERE s.id = $1
+FOR UPDATE OF s
+`
+
+type LockSessionRow struct {
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	RefreshTokenHash string
+	UserStatus       string
+	Active           bool
+}
+
+// Same columns as GetSession. Locking makes concurrent refreshes take turns.
+func (q *Queries) LockSession(ctx context.Context, id uuid.UUID) (LockSessionRow, error) {
+	row := q.db.QueryRow(ctx, lockSession, id)
+	var i LockSessionRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.RefreshTokenHash,
+		&i.UserStatus,
+		&i.Active,
+	)
+	return i, err
+}
+
+const revokeSession = `-- name: RevokeSession :exec
+UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeSession(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokeSession, id)
+	return err
+}
+
+const rotateSession = `-- name: RotateSession :exec
+UPDATE sessions SET refresh_token_hash = $1, expires_at = $2 WHERE id = $3
+`
+
+type RotateSessionParams struct {
+	RefreshTokenHash string
+	ExpiresAt        time.Time
+	ID               uuid.UUID
+}
+
+func (q *Queries) RotateSession(ctx context.Context, arg RotateSessionParams) error {
+	_, err := q.db.Exec(ctx, rotateSession, arg.RefreshTokenHash, arg.ExpiresAt, arg.ID)
 	return err
 }
 

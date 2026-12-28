@@ -25,3 +25,30 @@ RETURNING user_id;
 -- name: SetEmailVerified :exec
 UPDATE users SET email_verified_at = now(), updated_at = now()
 WHERE id = @id AND email_verified_at IS NULL;
+
+-- name: GetUserByEmail :one
+SELECT * FROM users WHERE email = @email;
+
+-- name: InsertSession :exec
+INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, expires_at)
+VALUES (@id, @user_id, @refresh_token_hash, @device_name, @expires_at);
+
+-- name: GetSession :one
+SELECT s.id, s.user_id, s.refresh_token_hash, u.status AS user_status,
+       (s.revoked_at IS NULL AND s.expires_at > now())::boolean AS active
+FROM sessions s JOIN users u ON u.id = s.user_id
+WHERE s.id = @id;
+
+-- name: LockSession :one
+-- Same columns as GetSession. Locking makes concurrent refreshes take turns.
+SELECT s.id, s.user_id, s.refresh_token_hash, u.status AS user_status,
+       (s.revoked_at IS NULL AND s.expires_at > now())::boolean AS active
+FROM sessions s JOIN users u ON u.id = s.user_id
+WHERE s.id = @id
+FOR UPDATE OF s;
+
+-- name: RotateSession :exec
+UPDATE sessions SET refresh_token_hash = @refresh_token_hash, expires_at = @expires_at WHERE id = @id;
+
+-- name: RevokeSession :exec
+UPDATE sessions SET revoked_at = now() WHERE id = @id AND revoked_at IS NULL;

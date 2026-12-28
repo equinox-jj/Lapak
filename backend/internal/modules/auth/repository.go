@@ -109,3 +109,82 @@ func (r *Repository) InsertEvent(ctx context.Context, tx pgx.Tx, topic string, e
 	}
 	return nil
 }
+
+// CredentialsByEmail reports false when no account has the email.
+func (r *Repository) CredentialsByEmail(ctx context.Context, email string) (Credentials, bool, error) {
+	row, err := r.queries.GetUserByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Credentials{}, false, nil
+	}
+	if err != nil {
+		return Credentials{}, false, fmt.Errorf("get user by email: %w", err)
+	}
+	creds := Credentials{UserID: row.ID, Status: row.Status}
+	if row.PasswordHash != nil {
+		creds.PasswordHash = *row.PasswordHash
+	}
+	return creds, true, nil
+}
+
+func (r *Repository) InsertSession(ctx context.Context, id, userID uuid.UUID, secretHash, deviceName string, expiresAt time.Time) error {
+	params := db.InsertSessionParams{ID: id, UserID: userID, RefreshTokenHash: secretHash, ExpiresAt: expiresAt}
+	if deviceName != "" {
+		params.DeviceName = &deviceName
+	}
+	if err := r.queries.InsertSession(ctx, params); err != nil {
+		return fmt.Errorf("insert session: %w", err)
+	}
+	return nil
+}
+
+// Session returns ErrUnauthorized when there is no such session.
+func (r *Repository) Session(ctx context.Context, id uuid.UUID) (Session, error) {
+	row, err := r.queries.GetSession(ctx, id)
+	return toSession(db.LockSessionRow(row), err)
+}
+
+// LockSession is Session, holding the row until the transaction ends.
+func (r *Repository) LockSession(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Session, error) {
+	return toSession(r.queries.WithTx(tx).LockSession(ctx, id))
+}
+
+func toSession(row db.LockSessionRow, err error) (Session, error) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Session{}, ErrUnauthorized
+	}
+	if err != nil {
+		return Session{}, fmt.Errorf("get session: %w", err)
+	}
+	return Session{
+		ID:         row.ID,
+		UserID:     row.UserID,
+		UserStatus: row.UserStatus,
+		SecretHash: row.RefreshTokenHash,
+		Active:     row.Active,
+	}, nil
+}
+
+func (r *Repository) RotateSession(ctx context.Context, tx pgx.Tx, id uuid.UUID, secretHash string, expiresAt time.Time) error {
+	err := r.queries.WithTx(tx).RotateSession(ctx, db.RotateSessionParams{
+		ID: id, RefreshTokenHash: secretHash, ExpiresAt: expiresAt,
+	})
+	if err != nil {
+		return fmt.Errorf("rotate session: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) RevokeSession(ctx context.Context, id uuid.UUID) error {
+	return revokeSession(ctx, r.queries, id)
+}
+
+func (r *Repository) RevokeSessionTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	return revokeSession(ctx, r.queries.WithTx(tx), id)
+}
+
+func revokeSession(ctx context.Context, q *db.Queries, id uuid.UUID) error {
+	if err := q.RevokeSession(ctx, id); err != nil {
+		return fmt.Errorf("revoke session: %w", err)
+	}
+	return nil
+}
