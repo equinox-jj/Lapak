@@ -5,6 +5,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -14,6 +15,12 @@ import (
 )
 
 // Needs DATABASE_URL (migrated) and REDIS_URL; see `make test-integration`.
+// TestMain keeps the admin of a local .env out of the tests, which make their own.
+func TestMain(m *testing.M) {
+	_ = os.Unsetenv("ADMIN_EMAIL")
+	os.Exit(m.Run())
+}
+
 func TestAPISmoke(t *testing.T) {
 	check := startAPI(t)
 	check("/healthz", 200, `{"data":{"status":"ok"}}`)

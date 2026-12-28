@@ -27,6 +27,24 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for RoleScope.
+const (
+	Platform RoleScope = "platform"
+	Store    RoleScope = "store"
+)
+
+// Valid indicates whether the value is a known member of the RoleScope enum.
+func (e RoleScope) Valid() bool {
+	switch e {
+	case Platform:
+		return true
+	case Store:
+		return true
+	default:
+		return false
+	}
+}
+
 // Address defines model for Address.
 type Address struct {
 	City string `json:"city"`
@@ -81,6 +99,19 @@ type CreateAddressRequest struct {
 	RecipientName string `json:"recipientName"`
 }
 
+// CreateRoleRequest defines model for CreateRoleRequest.
+type CreateRoleRequest struct {
+	// Code Example: catalog_editor
+	Code string `json:"code"`
+
+	// Name Example: Catalog editor
+	Name        string   `json:"name"`
+	Permissions []string `json:"permissions"`
+
+	// Scope A store role is always assigned for one store; a platform role never is.
+	Scope RoleScope `json:"scope"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Code    string `json:"code"`
@@ -124,6 +155,18 @@ type Pagination struct {
 
 	// NextCursor Omitted on the last page
 	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// Permission defines model for Permission.
+type Permission struct {
+	// Code Example: product:write
+	Code        string  `json:"code"`
+	Description *string `json:"description,omitempty"`
+}
+
+// PermissionsResponse defines model for PermissionsResponse.
+type PermissionsResponse struct {
+	Data []Permission `json:"data"`
 }
 
 // Problem defines model for Problem.
@@ -176,6 +219,35 @@ type RegisterRequest struct {
 type ResetPasswordRequest struct {
 	Password string `json:"password"`
 	Token    string `json:"token"`
+}
+
+// Role defines model for Role.
+type Role struct {
+	Code string `json:"code"`
+
+	// Id UUID
+	Id string `json:"id"`
+
+	// IsSystem System roles cannot be deleted
+	IsSystem    bool     `json:"isSystem"`
+	Name        string   `json:"name"`
+	Permissions []string `json:"permissions"`
+
+	// Scope A store role is always assigned for one store; a platform role never is.
+	Scope RoleScope `json:"scope"`
+}
+
+// RoleResponse defines model for RoleResponse.
+type RoleResponse struct {
+	Data Role `json:"data"`
+}
+
+// RoleScope A store role is always assigned for one store; a platform role never is.
+type RoleScope string
+
+// RolesResponse defines model for RolesResponse.
+type RolesResponse struct {
+	Data []Role `json:"data"`
 }
 
 // Session defines model for Session.
@@ -250,6 +322,12 @@ type UpdateMeRequest struct {
 	Phone *string `json:"phone,omitempty"`
 }
 
+// UpdateRoleRequest defines model for UpdateRoleRequest.
+type UpdateRoleRequest struct {
+	Name        string   `json:"name"`
+	Permissions []string `json:"permissions"`
+}
+
 // User defines model for User.
 type User struct {
 	Email         string `json:"email"`
@@ -290,6 +368,12 @@ type RateLimited = Problem
 // TokensIssued defines model for TokensIssued.
 type TokensIssued = TokensResponse
 
+// CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
+type CreateRoleJSONRequestBody = CreateRoleRequest
+
+// UpdateRoleJSONRequestBody defines body for UpdateRole for application/json ContentType.
+type UpdateRoleJSONRequestBody = UpdateRoleRequest
+
 // ForgotPasswordJSONRequestBody defines body for ForgotPassword for application/json ContentType.
 type ForgotPasswordJSONRequestBody = ForgotPasswordRequest
 
@@ -325,6 +409,21 @@ type ServerInterface interface {
 	// GetReadiness PostgreSQL is migrated and Redis is reachable
 	// (GET /readyz)
 	GetReadiness(c *gin.Context)
+	// ListPermissions Every permission a role can have
+	// (GET /v1/admin/permissions)
+	ListPermissions(c *gin.Context)
+	// ListRoles Every role, system roles first
+	// (GET /v1/admin/roles)
+	ListRoles(c *gin.Context)
+	// CreateRole Add a role
+	// (POST /v1/admin/roles)
+	CreateRole(c *gin.Context)
+	// DeleteRole Delete a role. System roles and roles in use are refused.
+	// (DELETE /v1/admin/roles/{id})
+	DeleteRole(c *gin.Context, id string)
+	// UpdateRole Replace a role's name and permissions. The code and scope never change.
+	// (PUT /v1/admin/roles/{id})
+	UpdateRole(c *gin.Context, id string)
 	// ForgotPassword Email a password reset link. The response is the same whether or not the account exists.
 	// (POST /v1/auth/forgot-password)
 	ForgotPassword(c *gin.Context)
@@ -405,6 +504,95 @@ func (siw *ServerInterfaceWrapper) GetReadiness(c *gin.Context) {
 	}
 
 	siw.Handler.GetReadiness(c)
+}
+
+// ListPermissions operation middleware
+func (siw *ServerInterfaceWrapper) ListPermissions(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListPermissions(c)
+}
+
+// ListRoles operation middleware
+func (siw *ServerInterfaceWrapper) ListRoles(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListRoles(c)
+}
+
+// CreateRole operation middleware
+func (siw *ServerInterfaceWrapper) CreateRole(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateRole(c)
+}
+
+// DeleteRole operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRole(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteRole(c, id)
+}
+
+// UpdateRole operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRole(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateRole(c, id)
 }
 
 // ForgotPassword operation middleware
@@ -682,4 +870,9 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/me/addresses", wrapper.CreateAddress)
 	router.DELETE(options.BaseURL+"/v1/me/addresses/:id", wrapper.DeleteAddress)
 	router.PATCH(options.BaseURL+"/v1/me/addresses/:id", wrapper.UpdateAddress)
+	router.GET(options.BaseURL+"/v1/admin/permissions", wrapper.ListPermissions)
+	router.GET(options.BaseURL+"/v1/admin/roles", wrapper.ListRoles)
+	router.POST(options.BaseURL+"/v1/admin/roles", wrapper.CreateRole)
+	router.DELETE(options.BaseURL+"/v1/admin/roles/:id", wrapper.DeleteRole)
+	router.PUT(options.BaseURL+"/v1/admin/roles/:id", wrapper.UpdateRole)
 }

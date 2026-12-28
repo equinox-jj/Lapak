@@ -6,6 +6,8 @@ info:
   title: Lapak API
   version: 1.0.0
 # Every operation needs an access token unless it sets `security: []`.
+# `x-permission` names the permission it also needs. Under /stores/{storeId} the
+# user must have it for that store; elsewhere only platform roles count.
 security:
   - bearerAuth: []
 paths:
@@ -265,6 +267,93 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/admin/permissions:
+    get:
+      operationId: listPermissions
+      summary: Every permission a role can have
+      tags: [Admin]
+      x-permission: role:manage
+      responses:
+        "200":
+          description: "Every permission, so there is no pagination"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PermissionsResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /v1/admin/roles:
+    get:
+      operationId: listRoles
+      summary: "Every role, system roles first"
+      tags: [Admin]
+      x-permission: role:manage
+      responses:
+        "200":
+          description: "Every role, so there is no pagination"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RolesResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createRole
+      summary: Add a role
+      tags: [Admin]
+      x-permission: role:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateRoleRequest" }
+      responses:
+        "201":
+          description: Role added
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RoleResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/roles/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: updateRole
+      summary: Replace a role's name and permissions. The code and scope never change.
+      tags: [Admin]
+      x-permission: role:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateRoleRequest" }
+      responses:
+        "200":
+          description: The changed role
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RoleResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteRole
+      summary: Delete a role. System roles and roles in use are refused.
+      tags: [Admin]
+      x-permission: role:manage
+      responses:
+        "204": { description: Role deleted }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -461,6 +550,65 @@ components:
         province: { type: string }
         postalCode: { type: string }
         isDefault: { type: boolean }
+    PermissionsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Permission" }
+    Permission:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, example: "product:write" }
+        description: { type: string }
+    CreateRoleRequest:
+      type: object
+      required: [code, name, scope, permissions]
+      properties:
+        code: { type: string, pattern: "^[a-z][a-z0-9_]{1,49}$", example: catalog_editor }
+        name: { type: string, minLength: 1, maxLength: 100, example: Catalog editor }
+        scope: { $ref: "#/components/schemas/RoleScope" }
+        permissions:
+          type: array
+          items: { type: string, example: "category:manage" }
+    UpdateRoleRequest:
+      type: object
+      required: [name, permissions]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        permissions:
+          type: array
+          items: { type: string }
+    RoleScope:
+      type: string
+      description: A store role is always assigned for one store; a platform role never is.
+      enum: [platform, store]
+    RolesResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Role" }
+    RoleResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Role" }
+    Role:
+      type: object
+      required: [id, code, name, scope, isSystem, permissions]
+      properties:
+        id: { type: string, description: UUID }
+        code: { type: string }
+        name: { type: string }
+        scope: { $ref: "#/components/schemas/RoleScope" }
+        isSystem: { type: boolean, description: System roles cannot be deleted }
+        permissions:
+          type: array
+          items: { type: string }
     Pagination:
       type: object
       required: [limit, hasMore]

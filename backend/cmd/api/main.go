@@ -10,6 +10,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/access"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/httpserver"
@@ -19,13 +20,21 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/platform/redis"
 )
 
-// server is every endpoint in the contract. Embed each module's *Handler here;
-// the build fails while an operation in openapi.yaml has no implementation.
-type server struct {
-	fx.In
-	*httpserver.Health
-	*auth.Handler
-}
+type (
+	// Handlers are embedded in server under their own names.
+	AuthHandler   = auth.Handler
+	AccessHandler = access.Handler
+
+	// server is every endpoint in the contract. Embed each module's *Handler
+	// here; the build fails while an operation in openapi.yaml has no
+	// implementation.
+	server struct {
+		fx.In
+		*httpserver.Health
+		*AuthHandler
+		*AccessHandler
+	}
+)
 
 // publicRoutes work without an access token; every other route needs one. Keep
 // it in step with `security: []` in openapi.yaml, which the generator ignores.
@@ -40,9 +49,30 @@ var publicRoutes = map[string]bool{
 	"POST /v1/auth/reset-password":  true,
 }
 
-func (s server) authenticate(c *gin.Context) {
-	if !publicRoutes[c.Request.Method+" "+c.FullPath()] {
-		s.Authenticate(c)
+// routePermissions are needed besides an access token. Keep them in step with
+// `x-permission` in openapi.yaml, which the generator ignores.
+var routePermissions = map[string]string{
+	"GET /v1/admin/permissions":  "role:manage",
+	"GET /v1/admin/roles":        "role:manage",
+	"POST /v1/admin/roles":       "role:manage",
+	"PUT /v1/admin/roles/:id":    "role:manage",
+	"DELETE /v1/admin/roles/:id": "role:manage",
+}
+
+// guard refuses requests without the access their route needs.
+func (s server) guard(c *gin.Context) {
+	route := c.Request.Method + " " + c.FullPath()
+	if publicRoutes[route] {
+		return
+	}
+
+	s.Authenticate(c)
+	if c.IsAborted() {
+		return
+	}
+
+	if permission := routePermissions[route]; permission != "" {
+		s.Authorize(c, permission)
 	}
 }
 
@@ -56,9 +86,11 @@ func options() fx.Option {
 		ratelimit.Module,
 		httpserver.Module,
 		auth.Module,
+		access.Module,
+		fx.Provide(func(s *auth.Service) access.Accounts { return s }),
 		fx.Invoke(func(r *gin.Engine, s server) {
 			openapi.RegisterHandlersWithOptions(r, s, openapi.GinServerOptions{
-				Middlewares: []openapi.MiddlewareFunc{s.authenticate},
+				Middlewares: []openapi.MiddlewareFunc{s.guard},
 
 				// Called when a path or query parameter has the wrong type.
 				ErrorHandler: func(c *gin.Context, err error, _ int) {
