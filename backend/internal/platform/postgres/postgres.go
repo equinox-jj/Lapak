@@ -18,16 +18,19 @@ func newPool(lc fx.Lifecycle, cfg config.Config) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse DATABASE_URL: %w", err)
 	}
+
 	pc.MaxConns = cfg.DBMaxConns
 	pool, err := pgxpool.NewWithConfig(context.Background(), pc)
 	if err != nil {
 		return nil, err
 	}
+
 	lc.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
 			if err := pool.Ping(ctx); err != nil {
 				return fmt.Errorf("connect to postgres: %w", err)
 			}
+
 			return nil
 		},
 		OnStop: func(context.Context) error {
@@ -35,5 +38,6 @@ func newPool(lc fx.Lifecycle, cfg config.Config) (*pgxpool.Pool, error) {
 			return nil
 		},
 	})
+
 	return pool, nil
 }

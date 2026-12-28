@@ -49,6 +49,7 @@ return {count, redis.call('PTTL', KEYS[1])}
 func (l *Limiter) Allow(ctx context.Context, rule Rule, identity ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, redisTimeout)
 	defer cancel()
+
 	result, err := hit.Run(ctx, l.redis, []string{key(rule, identity)}, rule.Window.Milliseconds()).Int64Slice()
 	if err == nil && len(result) != 2 {
 		err = fmt.Errorf("unexpected reply %v", result)
@@ -57,6 +58,7 @@ func (l *Limiter) Allow(ctx context.Context, rule Rule, identity ...string) erro
 		slog.ErrorContext(ctx, "rate limit check failed", "rule", rule.Name, "error", err)
 		return apperr.New("SERVICE_UNAVAILABLE", "Try again in a moment.")
 	}
+
 	if count, left := result[0], result[1]; count > rule.Max {
 		return &apperr.Error{
 			Code:       "RATE_LIMITED",
@@ -64,6 +66,7 @@ func (l *Limiter) Allow(ctx context.Context, rule Rule, identity ...string) erro
 			RetryAfter: time.Duration(left) * time.Millisecond,
 		}
 	}
+
 	return nil
 }
 

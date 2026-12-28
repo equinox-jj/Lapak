@@ -17,5 +17,6 @@ func Decode(c *gin.Context, v any) error {
 	if err := json.NewDecoder(body).Decode(v); err != nil {
 		return apperr.New("BAD_REQUEST", "The request body is not valid JSON for this endpoint.")
 	}
+
 	return nil
 }

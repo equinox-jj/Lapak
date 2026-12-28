@@ -37,6 +37,7 @@ func listAddresses(ctx context.Context, q *db.Queries, userID uuid.UUID) ([]Addr
 	for i, row := range rows {
 		addresses[i] = toAddress(row)
 	}
+
 	return addresses, nil
 }
 
@@ -112,6 +113,7 @@ func (r *Repository) DeleteAddress(ctx context.Context, userID, id uuid.UUID) er
 	if n == 0 {
 		return ErrAddressNotFound
 	}
+
 	return nil
 }
 

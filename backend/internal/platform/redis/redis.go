@@ -20,6 +20,7 @@ func newClient(lc fx.Lifecycle, cfg config.Config) (*goredis.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse REDIS_URL: %w", err)
 	}
+
 	client := goredis.NewClient(opts)
 	lc.Append(fx.Hook{OnStop: func(context.Context) error { return client.Close() }})
 	return client, nil

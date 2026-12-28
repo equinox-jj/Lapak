@@ -20,14 +20,17 @@ func serve(t *testing.T, h gin.HandlerFunc, traceparent string) (*httptest.Respo
 	r := gin.New()
 	r.Use(Recover(), TraceAndLog())
 	r.GET("/x", h)
+
 	req := httptest.NewRequest(http.MethodGet, "/x", nil)
 	req.Header.Set("traceparent", traceparent)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
+
 	var p Problem
 	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
 		t.Fatalf("body %q: %v", w.Body, err)
 	}
+
 	return w, p
 }
 
@@ -43,6 +46,7 @@ func TestFail(t *testing.T) {
 		"unmapped code":  {apperr.New("SURPRISE", "secret"), 500, "INTERNAL_ERROR"},
 		"unknown error":  {errors.New("pq: password secret"), 500, "INTERNAL_ERROR"},
 	}
+
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			w, p := serve(t, func(c *gin.Context) { Fail(c, tt.err) }, "")
@@ -77,7 +81,8 @@ func TestFailListsEveryField(t *testing.T) {
 func TestPanicBecomesProblemWithCallersTrace(t *testing.T) {
 	const trace = "4bf92f3577b34da6a3ce929d0e0e4736"
 	w, p := serve(t, func(*gin.Context) { panic("secret") }, "00-"+trace+"-00f067aa0ba902b7-01")
-	if w.Code != 500 || p.Code != "INTERNAL_ERROR" || p.TraceID != trace || strings.Contains(w.Body.String(), "secret") {
+	if w.Code != 500 || p.Code != "INTERNAL_ERROR" || p.TraceID != trace ||
+		strings.Contains(w.Body.String(), "secret") {
 		t.Errorf("got %d %s", w.Code, w.Body)
 	}
 }

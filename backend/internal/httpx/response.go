@@ -6,34 +6,36 @@ import (
 	"net/http"
 )
 
-type Response[T any] struct {
-	Data       T           `json:"data"`
-	Pagination *Pagination `json:"pagination,omitempty"`
-}
+type (
+	Response[T any] struct {
+		Data       T           `json:"data"`
+		Pagination *Pagination `json:"pagination,omitempty"`
+	}
 
-type Pagination struct {
-	Limit      int    `json:"limit"`
-	NextCursor string `json:"nextCursor,omitempty"`
-	HasMore    bool   `json:"hasMore"`
-}
+	Pagination struct {
+		Limit      int    `json:"limit"`
+		NextCursor string `json:"nextCursor,omitempty"`
+		HasMore    bool   `json:"hasMore"`
+	}
 
-type FieldError struct {
-	Field   string `json:"field"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
+	FieldError struct {
+		Field   string `json:"field"`
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
 
-// Problem follows RFC 9457.
-type Problem struct {
-	Type     string       `json:"type"`
-	Title    string       `json:"title"`
-	Status   int          `json:"status"`
-	Detail   string       `json:"detail,omitempty"`
-	Instance string       `json:"instance,omitempty"`
-	Code     string       `json:"code"`
-	TraceID  string       `json:"traceId,omitempty"`
-	Errors   []FieldError `json:"errors,omitempty"`
-}
+	// Problem follows RFC 9457.
+	Problem struct {
+		Type     string       `json:"type"`
+		Title    string       `json:"title"`
+		Status   int          `json:"status"`
+		Detail   string       `json:"detail,omitempty"`
+		Instance string       `json:"instance,omitempty"`
+		Code     string       `json:"code"`
+		TraceID  string       `json:"traceId,omitempty"`
+		Errors   []FieldError `json:"errors,omitempty"`
+	}
+)
 
 // JSON writes a success response.
 func JSON(w http.ResponseWriter, status int, v any) {
@@ -52,6 +54,7 @@ func write(w http.ResponseWriter, contentType string, status int, v any) {
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
+
 	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(status)
 	if _, err := w.Write(body); err != nil {
@@ -64,5 +67,6 @@ func List[T any](w http.ResponseWriter, items []T, p Pagination) {
 	if items == nil {
 		items = []T{}
 	}
+
 	JSON(w, http.StatusOK, Response[[]T]{Data: items, Pagination: &p})
 }

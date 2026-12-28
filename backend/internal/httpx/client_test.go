@@ -18,9 +18,11 @@ func TestClientNetwork(t *testing.T) {
 		if err := r.SetTrustedProxies(nil); err != nil {
 			t.Fatal(err)
 		}
+
 		c.Request = httptest.NewRequest("GET", "/", nil)
 		c.Request.RemoteAddr = remote
 		c.Request.Header.Set("X-Forwarded-For", "198.51.100.1") // not trusted
+
 		if got := ClientNetwork(c); got != want {
 			t.Errorf("%s: got %q, want %q", remote, got, want)
 		}

@@ -28,29 +28,31 @@ var (
 	postalCode = regexp.MustCompile(`^[0-9]{5}$`)
 )
 
-type Address struct {
-	ID            uuid.UUID
-	Label         string // may be empty
-	RecipientName string
-	Phone         string
-	Line1         string
-	City          string
-	Province      string
-	PostalCode    string
-	IsDefault     bool
-}
+type (
+	Address struct {
+		ID            uuid.UUID
+		Label         string // may be empty
+		RecipientName string
+		Phone         string
+		Line1         string
+		City          string
+		Province      string
+		PostalCode    string
+		IsDefault     bool
+	}
 
-// AddressChanges holds nil for fields that were left out.
-type AddressChanges struct {
-	Label         *string
-	RecipientName *string
-	Phone         *string
-	Line1         *string
-	City          *string
-	Province      *string
-	PostalCode    *string
-	IsDefault     *bool
-}
+	// AddressChanges holds nil for fields that were left out.
+	AddressChanges struct {
+		Label         *string
+		RecipientName *string
+		Phone         *string
+		Line1         *string
+		City          *string
+		Province      *string
+		PostalCode    *string
+		IsDefault     *bool
+	}
+)
 
 func (a *Address) apply(in AddressChanges) {
 	for _, f := range []struct{ field, value *string }{
@@ -66,6 +68,7 @@ func (a *Address) apply(in AddressChanges) {
 			*f.field = strings.TrimSpace(*f.value)
 		}
 	}
+
 	a.Phone = cleanPhone(a.Phone)
 
 	if in.IsDefault != nil {

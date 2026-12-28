@@ -27,10 +27,12 @@ func NewHandler(service *Service, limiter *ratelimit.Limiter) *Handler {
 func (h *Handler) limit(c *gin.Context, operation, email string) bool {
 	rule := ratelimit.Rule{Name: operation, Max: 5, Window: time.Minute}
 	email = strings.ToLower(strings.TrimSpace(email))
+
 	if err := h.limiter.Allow(c.Request.Context(), rule, httpx.ClientNetwork(c), email); err != nil {
 		httpx.Fail(c, err)
 		return false
 	}
+
 	return true
 }
 
@@ -40,16 +42,21 @@ func (h *Handler) Register(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+
 	if !h.limit(c, "register", req.Email) {
 		return
 	}
+
 	user, err := h.service.Register(c.Request.Context(), RegisterInput{
-		Email: req.Email, Password: req.Password, FullName: req.FullName,
+		Email:    req.Email,
+		Password: req.Password,
+		FullName: req.FullName,
 	})
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
+
 	c.Header("Location", "/v1/me")
 	httpx.JSON(c.Writer, http.StatusCreated, openapi.UserResponse{Data: openapi.User{
 		Id:            user.ID.String(),
@@ -65,10 +72,12 @@ func (h *Handler) VerifyEmail(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+
 	if err := h.service.VerifyEmail(c.Request.Context(), req.Token); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
+
 	c.Status(http.StatusNoContent)
 }
 
@@ -78,13 +87,16 @@ func (h *Handler) Login(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+
 	if !h.limit(c, "login", req.Email) {
 		return
 	}
+
 	in := LoginInput{Email: req.Email, Password: req.Password}
 	if req.DeviceName != nil {
 		in.DeviceName = *req.DeviceName
 	}
+
 	tokens, err := h.service.Login(c.Request.Context(), in)
 	writeTokens(c, tokens, err)
 }
@@ -95,6 +107,7 @@ func (h *Handler) Refresh(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+
 	tokens, err := h.service.Refresh(c.Request.Context(), req.RefreshToken)
 	writeTokens(c, tokens, err)
 }
@@ -104,6 +117,7 @@ func writeTokens(c *gin.Context, t Tokens, err error) {
 		httpx.Fail(c, err)
 		return
 	}
+
 	c.Header("Cache-Control", "no-store")
 	httpx.JSON(c.Writer, http.StatusOK, openapi.TokensResponse{Data: openapi.Tokens{
 		AccessToken:  t.Access,
@@ -117,6 +131,7 @@ func (h *Handler) Logout(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+
 	c.Status(http.StatusNoContent)
 }
 
@@ -127,11 +142,13 @@ func (h *Handler) Authenticate(c *gin.Context) {
 		httpx.Fail(c, ErrUnauthorized)
 		return
 	}
+
 	session, err := h.service.Authenticate(c.Request.Context(), token)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
+
 	httpx.SetIdentity(c, httpx.Identity{UserID: session.UserID, SessionID: session.ID})
 }
 
@@ -141,13 +158,16 @@ func (h *Handler) ForgotPassword(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+
 	if !h.limit(c, "forgot-password", req.Email) {
 		return
 	}
+
 	if err := h.service.RequestPasswordReset(c.Request.Context(), req.Email); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
+
 	c.Status(http.StatusNoContent)
 }
 
@@ -157,13 +177,16 @@ func (h *Handler) ResetPassword(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+
 	if !h.limit(c, "reset-password", "") {
 		return
 	}
+
 	if err := h.service.ResetPassword(c.Request.Context(), req.Token, req.Password); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
+
 	c.Status(http.StatusNoContent)
 }
 
@@ -178,8 +201,11 @@ func (h *Handler) UpdateMe(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+
 	profile, err := h.service.UpdateProfile(c.Request.Context(), httpx.CurrentIdentity(c).UserID, ProfileChanges{
-		FullName: req.FullName, Phone: req.Phone, AvatarURL: req.AvatarUrl,
+		FullName:  req.FullName,
+		Phone:     req.Phone,
+		AvatarURL: req.AvatarUrl,
 	})
 	writeProfile(c, profile, err)
 }
@@ -189,6 +215,7 @@ func writeProfile(c *gin.Context, p Profile, err error) {
 		httpx.Fail(c, err)
 		return
 	}
+
 	data := openapi.Profile{
 		Id:            p.ID.String(),
 		Email:         p.Email,
@@ -198,12 +225,14 @@ func writeProfile(c *gin.Context, p Profile, err error) {
 		AvatarUrl:     optional(p.AvatarURL),
 		Roles:         make([]openapi.UserRole, len(p.Roles)),
 	}
+
 	for i, r := range p.Roles {
 		data.Roles[i] = openapi.UserRole{Code: r.Code, Name: r.Name, Permissions: r.Permissions}
 		if r.StoreID != nil {
 			data.Roles[i].StoreId = optional(r.StoreID.String())
 		}
 	}
+
 	httpx.JSON(c.Writer, http.StatusOK, openapi.ProfileResponse{Data: data})
 }
 
@@ -214,6 +243,7 @@ func (h *Handler) ListSessions(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+
 	data := make([]openapi.Session, len(devices))
 	for i, d := range devices {
 		data[i] = openapi.Session{
@@ -223,6 +253,7 @@ func (h *Handler) ListSessions(c *gin.Context) {
 			Current:    d.SessionID == identity.SessionID,
 		}
 	}
+
 	httpx.JSON(c.Writer, http.StatusOK, openapi.SessionsResponse{Data: data})
 }
 
@@ -232,10 +263,12 @@ func (h *Handler) RevokeSession(c *gin.Context, id string) {
 		httpx.Fail(c, ErrSessionNotFound)
 		return
 	}
+
 	if err := h.service.RevokeDevice(c.Request.Context(), httpx.CurrentIdentity(c).UserID, sessionID); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
+
 	c.Status(http.StatusNoContent)
 }
 
@@ -244,5 +277,6 @@ func optional(s string) *string {
 	if s == "" {
 		return nil
 	}
+
 	return &s
 }

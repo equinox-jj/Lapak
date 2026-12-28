@@ -30,9 +30,12 @@ func Recover() gin.HandlerFunc {
 			if r == nil {
 				return
 			}
-			if e, ok := r.(error); ok && errors.Is(e, http.ErrAbortHandler) { // the server's own signal to drop the connection
+
+			// The server's own signal to drop the connection.
+			if e, ok := r.(error); ok && errors.Is(e, http.ErrAbortHandler) {
 				panic(r)
 			}
+
 			err := fmt.Errorf("panic: %v\n%s", r, debug.Stack())
 			if c.Writer.Written() { // too late to send a problem
 				slog.ErrorContext(c.Request.Context(), "panic after response started",
@@ -40,8 +43,10 @@ func Recover() gin.HandlerFunc {
 				c.Abort()
 				return
 			}
+
 			Fail(c, err)
 		}()
+
 		c.Next()
 	}
 }
@@ -54,6 +59,7 @@ func TraceAndLog() gin.HandlerFunc {
 		start := time.Now()
 		c.Set(traceKey, traceID(c.GetHeader("traceparent")))
 		c.Next()
+
 		slog.InfoContext(c.Request.Context(), "request",
 			"traceId", TraceID(c), "method", c.Request.Method, "route", c.FullPath(),
 			"status", c.Writer.Status(), "durationMs", time.Since(start).Milliseconds())
@@ -64,6 +70,7 @@ func traceID(header string) string {
 	if m := traceparent.FindStringSubmatch(header); m != nil {
 		return m[1]
 	}
+
 	var b [16]byte
 	_, _ = rand.Read(b[:]) // never fails since Go 1.24
 	return hex.EncodeToString(b[:])

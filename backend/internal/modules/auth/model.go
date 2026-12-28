@@ -11,6 +11,7 @@ import (
 var (
 	ErrEmailTaken   = apperr.New("EMAIL_TAKEN", "An account with this email already exists.")
 	ErrInvalidToken = apperr.New("INVALID_TOKEN", "This link is not valid any more.")
+
 	// ErrInvalidCredentials does not say which part was wrong.
 	ErrInvalidCredentials = apperr.New("INVALID_CREDENTIALS", "The email or password is wrong.")
 	ErrAccountSuspended   = apperr.New("ACCOUNT_SUSPENDED", "This account is suspended.")
@@ -19,81 +20,83 @@ var (
 	ErrSessionNotFound    = apperr.New("SESSION_NOT_FOUND", "This session has already ended.")
 )
 
-// Values of verification_tokens.purpose.
 const (
+	// Values of verification_tokens.purpose.
 	purposeVerifyEmail   = "verify_email"
 	purposeResetPassword = "reset_password"
-)
 
-// Values of users.status.
-const (
+	// Values of users.status.
 	statusActive    = "active"
 	statusSuspended = "suspended"
 )
 
-type User struct {
-	ID            uuid.UUID
-	Email         string
-	FullName      string
-	EmailVerified bool
-}
+type (
+	User struct {
+		ID            uuid.UUID
+		Email         string
+		FullName      string
+		EmailVerified bool
+	}
 
-// Profile is what users see and change about themselves.
-type Profile struct {
-	User
-	Phone     string
-	AvatarURL string
-	Roles     []Role
-}
+	// Profile is what users see and change about themselves.
+	Profile struct {
+		User
+		Phone     string
+		AvatarURL string
+		Roles     []Role
+	}
 
-type Role struct {
-	Code        string
-	Name        string
-	StoreID     *uuid.UUID // nil for platform roles
-	Permissions []string
-}
+	Role struct {
+		Code        string
+		Name        string
+		StoreID     *uuid.UUID // nil for platform roles
+		Permissions []string
+	}
 
-// ProfileChanges holds nil for fields that stay the same. An empty phone or
-// avatar URL removes it.
-type ProfileChanges struct {
-	FullName  *string
-	Phone     *string
-	AvatarURL *string
-}
+	// ProfileChanges holds nil for fields that stay the same. An empty phone or
+	// avatar URL removes it.
+	ProfileChanges struct {
+		FullName  *string
+		Phone     *string
+		AvatarURL *string
+	}
 
-// Device is an active session as its owner sees it.
-type Device struct {
-	SessionID uuid.UUID
-	Name      string
-	CreatedAt time.Time
-}
+	// Device is an active session as its owner sees it.
+	Device struct {
+		SessionID uuid.UUID
+		Name      string
+		CreatedAt time.Time
+	}
+)
 
-type RegisterInput struct {
-	Email    string
-	Password string
-	FullName string
-}
+type (
+	RegisterInput struct {
+		Email    string
+		Password string
+		FullName string
+	}
 
-type LoginInput struct {
-	Email      string
-	Password   string
-	DeviceName string
-}
+	LoginInput struct {
+		Email      string
+		Password   string
+		DeviceName string
+	}
 
-// Credentials are what login checks.
-type Credentials struct {
-	UserID       uuid.UUID
-	Status       string
-	PasswordHash string // empty for Google-only accounts
-}
+	// Credentials are what login checks.
+	Credentials struct {
+		UserID       uuid.UUID
+		Status       string
+		PasswordHash string // empty for Google-only accounts
+	}
 
-type Session struct {
-	ID         uuid.UUID
-	UserID     uuid.UUID
-	UserStatus string
-	SecretHash string
-	Active     bool // neither expired nor revoked
-}
+	Session struct {
+		ID         uuid.UUID
+		UserID     uuid.UUID
+		UserStatus string
+		SecretHash string
+		Active     bool // neither expired nor revoked
+	}
+)
 
 // check refuses sessions that may not be used.
 func (s Session) check() error {
@@ -103,6 +106,7 @@ func (s Session) check() error {
 	case s.UserStatus != statusActive || !s.Active:
 		return ErrUnauthorized
 	}
+
 	return nil
 }
 

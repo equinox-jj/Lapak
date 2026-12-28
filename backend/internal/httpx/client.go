@@ -13,10 +13,12 @@ func ClientNetwork(c *gin.Context) string {
 	if err != nil {
 		return ""
 	}
+
 	if addr = addr.Unmap(); addr.Is6() {
 		if network, err := addr.WithZone("").Prefix(64); err == nil {
 			return network.String()
 		}
 	}
+
 	return addr.String()
 }

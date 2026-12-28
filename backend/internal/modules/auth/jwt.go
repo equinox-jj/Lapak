@@ -25,6 +25,7 @@ func newSigner(cfg config.Config) (*signer, error) {
 	if len(cfg.JWTSecret) < 32 {
 		return nil, errors.New("JWT_SECRET must have at least 32 characters")
 	}
+
 	return &signer{secret: []byte(cfg.JWTSecret)}, nil
 }
 
@@ -46,6 +47,7 @@ func (s *signer) sign(userID, sessionID uuid.UUID, now time.Time) (string, error
 	if err != nil {
 		return "", fmt.Errorf("sign access token: %w", err)
 	}
+
 	return token, nil
 }
 
@@ -61,5 +63,6 @@ func (s *signer) sessionID(token string) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.UUID{}, ErrUnauthorized
 	}
+
 	return c.SessionID, nil
 }
