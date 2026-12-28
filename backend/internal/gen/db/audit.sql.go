@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -33,4 +34,69 @@ func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) 
 		arg.Changes,
 	)
 	return err
+}
+
+const listAuditLogs = `-- name: ListAuditLogs :many
+SELECT a.id, a.actor_id, u.full_name AS actor_name, a.action, a.entity_type, a.entity_id, a.changes, a.created_at
+FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
+WHERE ($1::uuid IS NULL OR a.actor_id = $1)
+  AND ($2::text IS NULL OR a.entity_type = $2)
+  AND ($3::text IS NULL OR a.entity_id = $3)
+  AND ($4::bigint IS NULL OR a.id < $4)
+ORDER BY a.id DESC
+LIMIT $5::bigint
+`
+
+type ListAuditLogsParams struct {
+	ActorID    *uuid.UUID
+	EntityType *string
+	EntityID   *string
+	BeforeID   *int64
+	MaxRows    int64
+}
+
+type ListAuditLogsRow struct {
+	ID         int64
+	ActorID    *uuid.UUID
+	ActorName  *string
+	Action     string
+	EntityType string
+	EntityID   string
+	Changes    []byte
+	CreatedAt  time.Time
+}
+
+func (q *Queries) ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error) {
+	rows, err := q.db.Query(ctx, listAuditLogs,
+		arg.ActorID,
+		arg.EntityType,
+		arg.EntityID,
+		arg.BeforeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuditLogsRow{}
+	for rows.Next() {
+		var i ListAuditLogsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorID,
+			&i.ActorName,
+			&i.Action,
+			&i.EntityType,
+			&i.EntityID,
+			&i.Changes,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

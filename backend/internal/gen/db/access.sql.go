@@ -44,6 +44,29 @@ func (q *Queries) DeleteRole(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const deleteUserRole = `-- name: DeleteUserRole :one
+DELETE FROM user_roles ur
+WHERE ur.id = $1 AND ur.user_id = $2
+RETURNING (SELECT r.code FROM roles r WHERE r.id = ur.role_id)::text AS code, ur.store_id
+`
+
+type DeleteUserRoleParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+type DeleteUserRoleRow struct {
+	Code    string
+	StoreID *uuid.UUID
+}
+
+func (q *Queries) DeleteUserRole(ctx context.Context, arg DeleteUserRoleParams) (DeleteUserRoleRow, error) {
+	row := q.db.QueryRow(ctx, deleteUserRole, arg.ID, arg.UserID)
+	var i DeleteUserRoleRow
+	err := row.Scan(&i.Code, &i.StoreID)
+	return i, err
+}
+
 const hasRoleManager = `-- name: HasRoleManager :one
 SELECT EXISTS (
   SELECT FROM user_roles ur
@@ -81,6 +104,27 @@ func (q *Queries) InsertRole(ctx context.Context, arg InsertRoleParams) (uuid.UU
 	return id, err
 }
 
+const insertUserRole = `-- name: InsertUserRole :one
+INSERT INTO user_roles (user_id, role_id, store_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (user_id, role_id, store_id) DO NOTHING
+RETURNING id
+`
+
+type InsertUserRoleParams struct {
+	UserID  uuid.UUID
+	RoleID  uuid.UUID
+	StoreID *uuid.UUID
+}
+
+// Returns no row when the user already has the role there.
+func (q *Queries) InsertUserRole(ctx context.Context, arg InsertUserRoleParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertUserRole, arg.UserID, arg.RoleID, arg.StoreID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const isRoleInUse = `-- name: IsRoleInUse :one
 SELECT EXISTS (SELECT FROM user_roles WHERE role_id = $1)
 `
@@ -90,6 +134,49 @@ func (q *Queries) IsRoleInUse(ctx context.Context, roleID uuid.UUID) (bool, erro
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const listAssignments = `-- name: ListAssignments :many
+SELECT ur.id, ur.user_id, ur.role_id, r.code AS role_code, r.name AS role_name, ur.store_id
+FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+WHERE ur.user_id = $1
+ORDER BY ur.store_id NULLS FIRST, r.code
+`
+
+type ListAssignmentsRow struct {
+	ID       uuid.UUID
+	UserID   uuid.UUID
+	RoleID   uuid.UUID
+	RoleCode string
+	RoleName string
+	StoreID  *uuid.UUID
+}
+
+func (q *Queries) ListAssignments(ctx context.Context, userID uuid.UUID) ([]ListAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, listAssignments, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssignmentsRow{}
+	for rows.Next() {
+		var i ListAssignmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.RoleID,
+			&i.RoleCode,
+			&i.RoleName,
+			&i.StoreID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPermissions = `-- name: ListPermissions :many
@@ -248,4 +335,26 @@ type SetRoleNameParams struct {
 func (q *Queries) SetRoleName(ctx context.Context, arg SetRoleNameParams) error {
 	_, err := q.db.Exec(ctx, setRoleName, arg.Name, arg.ID)
 	return err
+}
+
+const storeExists = `-- name: StoreExists :one
+SELECT EXISTS (SELECT FROM stores WHERE id = $1)
+`
+
+func (q *Queries) StoreExists(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, storeExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const userExists = `-- name: UserExists :one
+SELECT EXISTS (SELECT FROM users WHERE id = $1 AND status <> 'deleted')
+`
+
+func (q *Queries) UserExists(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, userExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

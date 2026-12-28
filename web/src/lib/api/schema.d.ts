@@ -302,6 +302,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/users/{id}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** The roles a user has, platform roles first */
+        get: operations["listUserRoles"];
+        put?: never;
+        /** Give a user a role. It applies on their next request. */
+        post: operations["assignRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{id}/roles/{assignmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a role from a user. Refused for the last user who can manage roles. */
+        delete: operations["removeRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin actions, newest first */
+        get: operations["listAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -505,6 +562,62 @@ export interface components {
             /** @description System roles cannot be deleted */
             isSystem: boolean;
             permissions: string[];
+        };
+        AssignRoleRequest: {
+            /** @description UUID */
+            roleId: string;
+            /** @description UUID. Required for a store role, refused for a platform role. */
+            storeId?: string;
+        };
+        RoleAssignmentResponse: {
+            data: components["schemas"]["RoleAssignment"];
+        };
+        RoleAssignmentsResponse: {
+            data: components["schemas"]["RoleAssignment"][];
+        };
+        RoleAssignment: {
+            /** @description UUID */
+            id: string;
+            userId: string;
+            roleId: string;
+            /** @example store_staff */
+            roleCode: string;
+            /** @example Store staff */
+            roleName: string;
+            /** @description Omitted for platform roles */
+            storeId?: string;
+        };
+        AuditLogsResponse: {
+            data: components["schemas"]["AuditLog"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        AuditLog: {
+            id: string;
+            actor?: components["schemas"]["AuditActor"];
+            /** @example role.update */
+            action: string;
+            /** @example role */
+            entityType: string;
+            entityId: string;
+            changes?: components["schemas"]["AuditChanges"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description Omitted when the system acted */
+        AuditActor: {
+            /** @description UUID */
+            id: string;
+            fullName: string;
+        };
+        AuditChanges: {
+            /** @description Omitted when something was added */
+            before?: {
+                [key: string]: unknown;
+            };
+            /** @description Omitted when something was removed */
+            after?: {
+                [key: string]: unknown;
+            };
         };
         Pagination: {
             limit: number;
@@ -1095,6 +1208,121 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    listUserRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every role of the user, so there is no pagination */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentsResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    assignRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Role assigned */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    removeRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Role removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    listAuditLogs: {
+        parameters: {
+            query?: {
+                /** @description ID of the user who acted */
+                actor?: string;
+                /** @description A type such as `role`, or one entity as `type:id` */
+                entity?: string;
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogsResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
 }

@@ -111,13 +111,8 @@ func (s *Service) UpdateRole(ctx context.Context, actorID, id uuid.UUID, in Role
 			return err
 		}
 
-		found, err := s.repo.HasRoleManager(ctx, tx)
-		if err != nil {
+		if err := s.checkRoleManagerLeft(ctx, tx); err != nil {
 			return err
-		}
-
-		if !found {
-			return ErrLastAdmin
 		}
 
 		role = before
@@ -160,6 +155,21 @@ func (s *Service) DeleteRole(ctx context.Context, actorID, id uuid.UUID) error {
 
 		return audit.Write(ctx, tx, roleEntry("role.delete", actorID, id, &role, nil))
 	})
+}
+
+// checkRoleManagerLeft must run after the change, in a transaction that called
+// LockRoleManagers before it.
+func (s *Service) checkRoleManagerLeft(ctx context.Context, tx pgx.Tx) error {
+	found, err := s.repo.HasRoleManager(ctx, tx)
+	if err != nil {
+		return err
+	}
+
+	if !found {
+		return ErrLastAdmin
+	}
+
+	return nil
 }
 
 // checkRole cleans the name and permissions, and returns every problem in v and

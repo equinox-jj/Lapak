@@ -11,6 +11,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/access"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/admin"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/httpserver"
@@ -24,6 +25,7 @@ type (
 	// Handlers are embedded in server under their own names.
 	AuthHandler   = auth.Handler
 	AccessHandler = access.Handler
+	AdminHandler  = admin.Handler
 
 	// server is every endpoint in the contract. Embed each module's *Handler
 	// here; the build fails while an operation in openapi.yaml has no
@@ -33,31 +35,38 @@ type (
 		*httpserver.Health
 		*AuthHandler
 		*AccessHandler
+		*AdminHandler
 	}
 )
 
-// publicRoutes work without an access token; every other route needs one. Keep
-// it in step with `security: []` in openapi.yaml, which the generator ignores.
-var publicRoutes = map[string]bool{
-	"GET /healthz":                  true,
-	"GET /readyz":                   true,
-	"POST /v1/auth/register":        true,
-	"POST /v1/auth/verify-email":    true,
-	"POST /v1/auth/login":           true,
-	"POST /v1/auth/refresh":         true,
-	"POST /v1/auth/forgot-password": true,
-	"POST /v1/auth/reset-password":  true,
-}
+var (
+	// publicRoutes work without an access token; every other route needs one. Keep
+	// it in step with `security: []` in openapi.yaml, which the generator ignores.
+	publicRoutes = map[string]bool{
+		"GET /healthz":                  true,
+		"GET /readyz":                   true,
+		"POST /v1/auth/register":        true,
+		"POST /v1/auth/verify-email":    true,
+		"POST /v1/auth/login":           true,
+		"POST /v1/auth/refresh":         true,
+		"POST /v1/auth/forgot-password": true,
+		"POST /v1/auth/reset-password":  true,
+	}
 
-// routePermissions are needed besides an access token. Keep them in step with
-// `x-permission` in openapi.yaml, which the generator ignores.
-var routePermissions = map[string]string{
-	"GET /v1/admin/permissions":  "role:manage",
-	"GET /v1/admin/roles":        "role:manage",
-	"POST /v1/admin/roles":       "role:manage",
-	"PUT /v1/admin/roles/:id":    "role:manage",
-	"DELETE /v1/admin/roles/:id": "role:manage",
-}
+	// routePermissions are needed besides an access token. Keep them in step with
+	// `x-permission` in openapi.yaml, which the generator ignores.
+	routePermissions = map[string]string{
+		"GET /v1/admin/permissions":                      "role:manage",
+		"GET /v1/admin/roles":                            "role:manage",
+		"POST /v1/admin/roles":                           "role:manage",
+		"PUT /v1/admin/roles/:id":                        "role:manage",
+		"DELETE /v1/admin/roles/:id":                     "role:manage",
+		"GET /v1/admin/users/:id/roles":                  "role:manage",
+		"POST /v1/admin/users/:id/roles":                 "role:manage",
+		"DELETE /v1/admin/users/:id/roles/:assignmentId": "role:manage",
+		"GET /v1/admin/audit-logs":                       "audit:read",
+	}
+)
 
 // guard refuses requests without the access their route needs.
 func (s server) guard(c *gin.Context) {
@@ -87,6 +96,7 @@ func options() fx.Option {
 		httpserver.Module,
 		auth.Module,
 		access.Module,
+		admin.Module,
 		fx.Provide(func(s *auth.Service) access.Accounts { return s }),
 		fx.Invoke(func(r *gin.Engine, s server) {
 			openapi.RegisterHandlersWithOptions(r, s, openapi.GinServerOptions{

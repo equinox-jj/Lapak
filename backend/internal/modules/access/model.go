@@ -15,7 +15,11 @@ var (
 	ErrRoleCodeTaken = apperr.New("CONFLICT", "Another role has this code.")
 	ErrRoleInUse     = apperr.New("ROLE_IN_USE", "Users still have this role. Remove it from them first.")
 	ErrSystemRole    = apperr.New("CONFLICT", "System roles cannot be deleted.")
+	ErrUserNotFound  = apperr.New("USER_NOT_FOUND", "This user does not exist.")
+	ErrRoleAssigned  = apperr.New("CONFLICT", "The user already has this role.")
 	ErrLastAdmin     = apperr.New("CONFLICT", "At least one active user must be able to manage roles.")
+
+	ErrAssignmentNotFound = apperr.New("ASSIGNMENT_NOT_FOUND", "The user does not have this role.")
 )
 
 const (
@@ -44,6 +48,16 @@ type (
 		Name        string
 		Scope       string
 		Permissions []string
+	}
+
+	// Assignment is a role that a user has.
+	Assignment struct {
+		ID       uuid.UUID
+		UserID   uuid.UUID
+		RoleID   uuid.UUID
+		RoleCode string
+		RoleName string
+		StoreID  *uuid.UUID // nil for platform roles
 	}
 
 	// grant is one permission of a user, for one store or the platform.
