@@ -19,7 +19,7 @@ jobs:
       - name: Generated code is up to date
         run: make generate-backend && git diff --exit-code && test -z "$(git status --porcelain)"
       - name: Known vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
         working-directory: backend
 
   test:
