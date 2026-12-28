@@ -198,6 +198,73 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/me/addresses:
+    get:
+      operationId: listAddresses
+      summary: The user's addresses, default first
+      tags: [Me]
+      responses:
+        "200":
+          description: Every address, so there is no pagination
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AddressesResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createAddress
+      summary: Add an address. A user can have 20.
+      tags: [Me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateAddressRequest" }
+      responses:
+        "201":
+          description: Address added
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AddressResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/me/addresses/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateAddress
+      summary: Change an address. Fields that are left out stay the same.
+      tags: [Me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateAddressRequest" }
+      responses:
+        "200":
+          description: The changed address
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AddressResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteAddress
+      summary: Delete an address. Deleting the default leaves no default.
+      tags: [Me]
+      responses:
+        "204": { description: Address deleted }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -346,6 +413,54 @@ components:
         deviceName: { type: string }
         createdAt: { type: string, format: date-time }
         current: { type: boolean, description: Whether this request uses the session }
+    CreateAddressRequest:
+      type: object
+      required: [recipientName, phone, line1, city, province, postalCode]
+      properties:
+        label: { type: string, maxLength: 50, example: Home }
+        recipientName: { type: string, minLength: 1, maxLength: 100, example: Budi Santoso }
+        phone: { type: string, description: 8 to 15 digits with an optional +, example: "+6281234567890" }
+        line1: { type: string, minLength: 1, maxLength: 200, example: Jl. Merdeka No. 10 }
+        city: { type: string, minLength: 1, maxLength: 100, example: Bandung }
+        province: { type: string, minLength: 1, maxLength: 100, example: Jawa Barat }
+        postalCode: { type: string, pattern: "^[0-9]{5}$", example: "40111" }
+        isDefault: { type: boolean, description: "If left out, the address becomes the default when there is none" }
+    UpdateAddressRequest:
+      type: object
+      properties:
+        label: { type: string, maxLength: 50, example: Home }
+        recipientName: { type: string, minLength: 1, maxLength: 100, example: Budi Santoso }
+        phone: { type: string, description: 8 to 15 digits with an optional +, example: "+6281234567890" }
+        line1: { type: string, minLength: 1, maxLength: 200, example: Jl. Merdeka No. 10 }
+        city: { type: string, minLength: 1, maxLength: 100, example: Bandung }
+        province: { type: string, minLength: 1, maxLength: 100, example: Jawa Barat }
+        postalCode: { type: string, pattern: "^[0-9]{5}$", example: "40111" }
+        isDefault: { type: boolean }
+    AddressResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Address" }
+    AddressesResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Address" }
+    Address:
+      type: object
+      required: [id, recipientName, phone, line1, city, province, postalCode, isDefault]
+      properties:
+        id: { type: string, description: UUID }
+        label: { type: string }
+        recipientName: { type: string }
+        phone: { type: string }
+        line1: { type: string }
+        city: { type: string }
+        province: { type: string }
+        postalCode: { type: string }
+        isDefault: { type: boolean }
     Pagination:
       type: object
       required: [limit, hasMore]

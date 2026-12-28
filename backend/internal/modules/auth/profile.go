@@ -23,7 +23,7 @@ func (s *Service) UpdateProfile(ctx context.Context, userID uuid.UUID, in Profil
 		in.FullName = &name
 	}
 	if in.Phone != nil {
-		phone := strings.NewReplacer(" ", "", "-", "").Replace(*in.Phone)
+		phone := cleanPhone(*in.Phone)
 		v.OptionalPhone("phone", phone)
 		in.Phone = &phone
 	}
@@ -48,3 +48,6 @@ func (s *Service) Devices(ctx context.Context, userID uuid.UUID) ([]Device, erro
 func (s *Service) RevokeDevice(ctx context.Context, userID, sessionID uuid.UUID) error {
 	return s.repo.RevokeOwnSession(ctx, userID, sessionID)
 }
+
+// cleanPhone removes the spaces and dashes people type in phone numbers.
+func cleanPhone(s string) string { return strings.NewReplacer(" ", "", "-", "").Replace(s) }

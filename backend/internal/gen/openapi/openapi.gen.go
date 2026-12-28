@@ -27,6 +27,60 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Address defines model for Address.
+type Address struct {
+	City string `json:"city"`
+
+	// Id UUID
+	Id            string  `json:"id"`
+	IsDefault     bool    `json:"isDefault"`
+	Label         *string `json:"label,omitempty"`
+	Line1         string  `json:"line1"`
+	Phone         string  `json:"phone"`
+	PostalCode    string  `json:"postalCode"`
+	Province      string  `json:"province"`
+	RecipientName string  `json:"recipientName"`
+}
+
+// AddressResponse defines model for AddressResponse.
+type AddressResponse struct {
+	Data Address `json:"data"`
+}
+
+// AddressesResponse defines model for AddressesResponse.
+type AddressesResponse struct {
+	Data []Address `json:"data"`
+}
+
+// CreateAddressRequest defines model for CreateAddressRequest.
+type CreateAddressRequest struct {
+	// City Example: Bandung
+	City string `json:"city"`
+
+	// IsDefault If left out, the address becomes the default when there is none
+	IsDefault *bool `json:"isDefault,omitempty"`
+
+	// Label Example: Home
+	Label *string `json:"label,omitempty"`
+
+	// Line1 Example: Jl. Merdeka No. 10
+	Line1 string `json:"line1"`
+
+	// Phone 8 to 15 digits with an optional +
+	//
+	// Example: +6281234567890
+	Phone string `json:"phone"`
+
+	// PostalCode Example: 40111
+	PostalCode string `json:"postalCode"`
+
+	// Province Example: Jawa Barat
+	Province string `json:"province"`
+
+	// RecipientName Example: Budi Santoso
+	RecipientName string `json:"recipientName"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Code    string `json:"code"`
@@ -157,6 +211,33 @@ type TokensResponse struct {
 	Data Tokens `json:"data"`
 }
 
+// UpdateAddressRequest defines model for UpdateAddressRequest.
+type UpdateAddressRequest struct {
+	// City Example: Bandung
+	City      *string `json:"city,omitempty"`
+	IsDefault *bool   `json:"isDefault,omitempty"`
+
+	// Label Example: Home
+	Label *string `json:"label,omitempty"`
+
+	// Line1 Example: Jl. Merdeka No. 10
+	Line1 *string `json:"line1,omitempty"`
+
+	// Phone 8 to 15 digits with an optional +
+	//
+	// Example: +6281234567890
+	Phone *string `json:"phone,omitempty"`
+
+	// PostalCode Example: 40111
+	PostalCode *string `json:"postalCode,omitempty"`
+
+	// Province Example: Jawa Barat
+	Province *string `json:"province,omitempty"`
+
+	// RecipientName Example: Budi Santoso
+	RecipientName *string `json:"recipientName,omitempty"`
+}
+
 // UpdateMeRequest defines model for UpdateMeRequest.
 type UpdateMeRequest struct {
 	// AvatarUrl An https URL. Empty removes it.
@@ -230,6 +311,12 @@ type VerifyEmailJSONRequestBody = VerifyEmailRequest
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
 
+// CreateAddressJSONRequestBody defines body for CreateAddress for application/json ContentType.
+type CreateAddressJSONRequestBody = CreateAddressRequest
+
+// UpdateAddressJSONRequestBody defines body for UpdateAddress for application/json ContentType.
+type UpdateAddressJSONRequestBody = UpdateAddressRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetHealth The process is alive
@@ -265,6 +352,18 @@ type ServerInterface interface {
 	// UpdateMe Change the profile. Fields that are left out stay the same.
 	// (PATCH /v1/me)
 	UpdateMe(c *gin.Context)
+	// ListAddresses The user's addresses, default first
+	// (GET /v1/me/addresses)
+	ListAddresses(c *gin.Context)
+	// CreateAddress Add an address. A user can have 20.
+	// (POST /v1/me/addresses)
+	CreateAddress(c *gin.Context)
+	// DeleteAddress Delete an address. Deleting the default leaves no default.
+	// (DELETE /v1/me/addresses/{id})
+	DeleteAddress(c *gin.Context, id string)
+	// UpdateAddress Change an address. Fields that are left out stay the same.
+	// (PATCH /v1/me/addresses/{id})
+	UpdateAddress(c *gin.Context, id string)
 	// ListSessions Devices where the user is signed in, newest first
 	// (GET /v1/me/sessions)
 	ListSessions(c *gin.Context)
@@ -425,6 +524,82 @@ func (siw *ServerInterfaceWrapper) UpdateMe(c *gin.Context) {
 	siw.Handler.UpdateMe(c)
 }
 
+// ListAddresses operation middleware
+func (siw *ServerInterfaceWrapper) ListAddresses(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListAddresses(c)
+}
+
+// CreateAddress operation middleware
+func (siw *ServerInterfaceWrapper) CreateAddress(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateAddress(c)
+}
+
+// DeleteAddress operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAddress(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteAddress(c, id)
+}
+
+// UpdateAddress operation middleware
+func (siw *ServerInterfaceWrapper) UpdateAddress(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateAddress(c, id)
+}
+
 // ListSessions operation middleware
 func (siw *ServerInterfaceWrapper) ListSessions(c *gin.Context) {
 
@@ -503,4 +678,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/v1/me", wrapper.UpdateMe)
 	router.GET(options.BaseURL+"/v1/me/sessions", wrapper.ListSessions)
 	router.DELETE(options.BaseURL+"/v1/me/sessions/:id", wrapper.RevokeSession)
+	router.GET(options.BaseURL+"/v1/me/addresses", wrapper.ListAddresses)
+	router.POST(options.BaseURL+"/v1/me/addresses", wrapper.CreateAddress)
+	router.DELETE(options.BaseURL+"/v1/me/addresses/:id", wrapper.DeleteAddress)
+	router.PATCH(options.BaseURL+"/v1/me/addresses/:id", wrapper.UpdateAddress)
 }

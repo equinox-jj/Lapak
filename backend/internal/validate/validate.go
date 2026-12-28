@@ -66,7 +66,16 @@ func (f *Fields) Email(name, value string) {
 
 var phonePattern = regexp.MustCompile(`^\+?[0-9]{8,15}$`)
 
-// OptionalPhone checks a phone number without spaces or dashes. It may be empty.
+// Phone checks a required phone number without spaces or dashes.
+func (f *Fields) Phone(name, value string) {
+	if value == "" {
+		f.required(name)
+		return
+	}
+	f.OptionalPhone(name, value)
+}
+
+// OptionalPhone is Phone, but allows an empty value.
 func (f *Fields) OptionalPhone(name, value string) {
 	if value != "" && !phonePattern.MatchString(value) {
 		f.Add(apperr.Field{Name: name, Code: "INVALID_FORMAT", Message: "Must be a phone number with 8 to 15 digits."})

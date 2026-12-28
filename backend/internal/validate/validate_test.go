@@ -33,6 +33,8 @@ func TestFields(t *testing.T) {
 		"email too long":       {email(strings.Repeat("a", 250) + "@b.co"), "TOO_LONG"},
 		"phone":                {phone("+6281234567890"), ""},
 		"phone empty":          {phone(""), ""},
+		"required phone empty": {func(f *Fields) { f.Phone("x", "") }, "REQUIRED"},
+		"required phone wrong": {func(f *Fields) { f.Phone("x", "0812") }, "INVALID_FORMAT"},
 		"phone too short":      {phone("0812345"), "INVALID_FORMAT"},
 		"phone with letters":   {phone("0812345678x"), "INVALID_FORMAT"},
 		"URL":                  {link("https://example.com/a.png"), ""},
