@@ -209,6 +209,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's addresses, default first */
+        get: operations["listAddresses"];
+        put?: never;
+        /** Add an address. A user can have 20. */
+        post: operations["createAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/addresses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an address. Deleting the default leaves no default. */
+        delete: operations["deleteAddress"];
+        options?: never;
+        head?: never;
+        /** Change an address. Fields that are left out stay the same. */
+        patch: operations["updateAddress"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -312,6 +350,65 @@ export interface components {
             createdAt: string;
             /** @description Whether this request uses the session */
             current: boolean;
+        };
+        CreateAddressRequest: {
+            /** @example Home */
+            label?: string;
+            /** @example Budi Santoso */
+            recipientName: string;
+            /**
+             * @description 8 to 15 digits with an optional +
+             * @example +6281234567890
+             */
+            phone: string;
+            /** @example Jl. Merdeka No. 10 */
+            line1: string;
+            /** @example Bandung */
+            city: string;
+            /** @example Jawa Barat */
+            province: string;
+            /** @example 40111 */
+            postalCode: string;
+            /** @description If left out, the address becomes the default when there is none */
+            isDefault?: boolean;
+        };
+        UpdateAddressRequest: {
+            /** @example Home */
+            label?: string;
+            /** @example Budi Santoso */
+            recipientName?: string;
+            /**
+             * @description 8 to 15 digits with an optional +
+             * @example +6281234567890
+             */
+            phone?: string;
+            /** @example Jl. Merdeka No. 10 */
+            line1?: string;
+            /** @example Bandung */
+            city?: string;
+            /** @example Jawa Barat */
+            province?: string;
+            /** @example 40111 */
+            postalCode?: string;
+            isDefault?: boolean;
+        };
+        AddressResponse: {
+            data: components["schemas"]["Address"];
+        };
+        AddressesResponse: {
+            data: components["schemas"]["Address"][];
+        };
+        Address: {
+            /** @description UUID */
+            id: string;
+            label?: string;
+            recipientName: string;
+            phone: string;
+            line1: string;
+            city: string;
+            province: string;
+            postalCode: string;
+            isDefault: boolean;
         };
         Pagination: {
             limit: number;
@@ -666,6 +763,112 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    listAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every address, so there is no pagination */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressesResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    createAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAddressRequest"];
+            };
+        };
+        responses: {
+            /** @description Address added */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    deleteAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Address deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    updateAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAddressRequest"];
+            };
+        };
+        responses: {
+            /** @description The changed address */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
 }
