@@ -12,5 +12,7 @@ var Module = fx.Module("auth", fx.Provide(NewRepository, newSigner, NewService, 
 
 // WorkerModule handles account events in the worker.
 var WorkerModule = fx.Module("auth", fx.Provide(
-	NewRepository, NewNotifier, outbox.AsHandler(newUserRegisteredHandler),
+	NewRepository, NewNotifier,
+	outbox.AsHandler(newUserRegisteredHandler),
+	outbox.AsHandler(newPasswordResetHandler),
 ))

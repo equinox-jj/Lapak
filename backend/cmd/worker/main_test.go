@@ -19,37 +19,47 @@ import (
 
 const mailAPI = "http://localhost:8026/api/v1" // the mail service in docker-compose.yml
 
-func TestSendsVerificationEmail(t *testing.T) {
+func TestSendsAccountEmails(t *testing.T) {
 	var pool *pgxpool.Pool
 	app := fxtest.New(t, options(), fx.Populate(&pool))
 	app.RequireStart()
 	t.Cleanup(func() { app.RequireStop() })
 
-	email := uuid.NewString() + "@example.com"
-	_, err := pool.Exec(t.Context(), `
-		WITH u AS (INSERT INTO users (email, full_name) VALUES ($1, 'Siti Nurhalizá') RETURNING id)
-		INSERT INTO outbox_events (topic, payload)
-		SELECT 'user.registered', jsonb_build_object('userId', id) FROM u`, email)
-	if err != nil {
-		t.Fatal(err)
-	}
+	for _, tt := range []struct {
+		topic, path, purpose string
+		minutes              float64
+	}{
+		{"user.registered", "verify", "verify_email", 24 * 60},
+		{"user.password_reset_requested", "reset", "reset_password", 30},
+	} {
+		t.Run(tt.topic, func(t *testing.T) {
+			email := uuid.NewString() + "@example.com"
+			_, err := pool.Exec(t.Context(), `
+				WITH u AS (INSERT INTO users (email, full_name) VALUES ($1, 'Siti Nurhalizá') RETURNING id)
+				INSERT INTO outbox_events (topic, payload)
+				SELECT $2, jsonb_build_object('userId', id) FROM u`, email, tt.topic)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	text := waitForEmail(t, email)
-	if !strings.HasPrefix(text, "Hi Siti Nurhalizá,") {
-		t.Errorf("email text: %s", text)
-	}
-	link := regexp.MustCompile(`http://\S+/verify\?token=([\w-]{43})\s`).FindStringSubmatch(text)
-	if link == nil {
-		t.Fatalf("no link in: %s", text)
-	}
-	var hours float64
-	err = pool.QueryRow(t.Context(), `
-		SELECT round(extract(epoch FROM expires_at - now()) / 3600)
-		FROM verification_tokens t JOIN users u ON u.id = t.user_id
-		WHERE u.email = $1 AND purpose = 'verify_email' AND token_hash = encode(sha256($2::text::bytea), 'hex')`,
-		email, link[1]).Scan(&hours)
-	if err != nil || hours != 24 {
-		t.Errorf("token lasts %v hours, %v", hours, err)
+			text := waitForEmail(t, email)
+			if !strings.HasPrefix(text, "Hi Siti Nurhalizá,") {
+				t.Errorf("email text: %s", text)
+			}
+			link := regexp.MustCompile(`http://\S+/` + tt.path + `\?token=([\w-]{43})\s`).FindStringSubmatch(text)
+			if link == nil {
+				t.Fatalf("no link in: %s", text)
+			}
+			var minutes float64
+			err = pool.QueryRow(t.Context(), `
+				SELECT round(extract(epoch FROM expires_at - now()) / 60)
+				FROM verification_tokens t JOIN users u ON u.id = t.user_id
+				WHERE u.email = $1 AND purpose = $2 AND token_hash = encode(sha256($3::text::bytea), 'hex')`,
+				email, tt.purpose, link[1]).Scan(&minutes)
+			if err != nil || minutes != tt.minutes {
+				t.Errorf("token lasts %v minutes, %v", minutes, err)
+			}
+		})
 	}
 }
 

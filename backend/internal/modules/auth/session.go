@@ -40,7 +40,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (Tokens, error) {
 	now := time.Now()
 	sessionID := uuid.New()
 	secret, hash := newToken()
-	if err := s.repo.InsertSession(ctx, sessionID, creds.UserID, hash, in.DeviceName, now.Add(refreshTTL)); err != nil {
+	if err := s.repo.InsertPasswordSession(ctx, sessionID, creds, hash, in.DeviceName, now.Add(refreshTTL)); err != nil {
 		return Tokens{}, err
 	}
 	return s.tokens(creds.UserID, sessionID, secret, now)

@@ -12,7 +12,10 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/platform/outbox"
 )
 
-const verifyEmailTTL = 24 * time.Hour
+const (
+	verifyEmailTTL   = 24 * time.Hour
+	resetPasswordTTL = 30 * time.Minute
+)
 
 // Notifier sends account emails from the worker.
 type Notifier struct {
@@ -33,26 +36,19 @@ func newUserRegisteredHandler(n *Notifier) outbox.Handler {
 	return outbox.Handler{Topic: TopicUserRegistered, Handle: n.sendVerification}
 }
 
-// sendVerification creates a new token on every attempt, because only hashes
-// are stored. Earlier links keep working until they expire.
+func newPasswordResetHandler(n *Notifier) outbox.Handler {
+	return outbox.Handler{Topic: TopicPasswordResetRequested, Handle: n.sendPasswordReset}
+}
+
 func (n *Notifier) sendVerification(ctx context.Context, payload []byte) error {
-	var event UserRegistered
-	if err := json.Unmarshal(payload, &event); err != nil {
-		return fmt.Errorf("decode event: %w", err)
+	user, found, err := n.recipient(ctx, payload)
+	if err != nil || !found || user.EmailVerified {
+		return err
 	}
-	user, found, err := n.repo.ActiveUser(ctx, event.UserID)
+	link, err := n.newLink(ctx, user, purposeVerifyEmail, verifyEmailTTL, "verify")
 	if err != nil {
 		return err
 	}
-	if !found || user.EmailVerified {
-		return nil
-	}
-	token, hash := newToken()
-	if err := n.repo.InsertToken(ctx, user.ID, purposeVerifyEmail, hash, time.Now().Add(verifyEmailTTL)); err != nil {
-		return err
-	}
-	link := n.webURL.JoinPath("verify")
-	link.RawQuery = url.Values{"token": {token}}.Encode()
 	return n.mailer.Send(ctx, mailer.Message{
 		To:      user.Email,
 		Subject: "Verify your email for Lapak",
@@ -65,4 +61,49 @@ Open this link to verify your email address:
 The link works for 24 hours. If you did not create a Lapak account, you can ignore this email.
 `, user.FullName, link),
 	})
+}
+
+func (n *Notifier) sendPasswordReset(ctx context.Context, payload []byte) error {
+	user, found, err := n.recipient(ctx, payload)
+	if err != nil || !found {
+		return err
+	}
+	link, err := n.newLink(ctx, user, purposeResetPassword, resetPasswordTTL, "reset")
+	if err != nil {
+		return err
+	}
+	return n.mailer.Send(ctx, mailer.Message{
+		To:      user.Email,
+		Subject: "Reset your Lapak password",
+		Text: fmt.Sprintf(`Hi %s,
+
+Open this link to choose a new password:
+
+%s
+
+The link works for 30 minutes. Changing your password logs you out on every device.
+If you did not ask for this, you can ignore this email. Your password stays the same.
+`, user.FullName, link),
+	})
+}
+
+// recipient reports false when the user should no longer get email.
+func (n *Notifier) recipient(ctx context.Context, payload []byte) (User, bool, error) {
+	var event UserEvent
+	if err := json.Unmarshal(payload, &event); err != nil {
+		return User{}, false, fmt.Errorf("decode event: %w", err)
+	}
+	return n.repo.ActiveUser(ctx, event.UserID)
+}
+
+// newLink creates a new token on every attempt, because only hashes are
+// stored. Earlier links keep working until they expire.
+func (n *Notifier) newLink(ctx context.Context, user User, purpose string, ttl time.Duration, path string) (string, error) {
+	token, hash := newToken()
+	if err := n.repo.InsertToken(ctx, user.ID, purpose, hash, time.Now().Add(ttl)); err != nil {
+		return "", err
+	}
+	link := n.webURL.JoinPath(path)
+	link.RawQuery = url.Values{"token": {token}}.Encode()
+	return link.String(), nil
 }

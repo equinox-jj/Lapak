@@ -29,9 +29,13 @@ WHERE id = @id AND email_verified_at IS NULL;
 -- name: GetUserByEmail :one
 SELECT * FROM users WHERE email = @email;
 
--- name: InsertSession :exec
+-- name: InsertPasswordSession :execrows
+-- Inserts nothing if the password changed since it was checked. FOR SHARE waits
+-- for a reset in progress, so a reset always ends sessions of the old password.
 INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, expires_at)
-VALUES (@id, @user_id, @refresh_token_hash, @device_name, @expires_at);
+SELECT @id, u.id, @refresh_token_hash, sqlc.narg(device_name), @expires_at
+FROM users u WHERE u.id = @user_id AND u.password_hash = @password_hash::text
+FOR SHARE;
 
 -- name: GetSession :one
 SELECT s.id, s.user_id, s.refresh_token_hash, u.status AS user_status,
@@ -52,3 +56,13 @@ UPDATE sessions SET refresh_token_hash = @refresh_token_hash, expires_at = @expi
 
 -- name: RevokeSession :exec
 UPDATE sessions SET revoked_at = now() WHERE id = @id AND revoked_at IS NULL;
+
+-- name: SetPassword :exec
+UPDATE users SET password_hash = @password_hash::text, updated_at = now() WHERE id = @id;
+
+-- name: RevokeUserSessions :exec
+UPDATE sessions SET revoked_at = now() WHERE user_id = @user_id AND revoked_at IS NULL;
+
+-- name: ExpireVerificationTokens :exec
+UPDATE verification_tokens SET expires_at = now()
+WHERE user_id = @user_id AND purpose = @purpose AND used_at IS NULL AND expires_at > now();

@@ -126,13 +126,45 @@ func (r *Repository) CredentialsByEmail(ctx context.Context, email string) (Cred
 	return creds, true, nil
 }
 
-func (r *Repository) InsertSession(ctx context.Context, id, userID uuid.UUID, secretHash, deviceName string, expiresAt time.Time) error {
-	params := db.InsertSessionParams{ID: id, UserID: userID, RefreshTokenHash: secretHash, ExpiresAt: expiresAt}
+// InsertPasswordSession returns ErrInvalidCredentials when the password changed
+// after creds were read.
+func (r *Repository) InsertPasswordSession(ctx context.Context, id uuid.UUID, creds Credentials, secretHash, deviceName string, expiresAt time.Time) error {
+	params := db.InsertPasswordSessionParams{
+		ID: id, UserID: creds.UserID, PasswordHash: creds.PasswordHash,
+		RefreshTokenHash: secretHash, ExpiresAt: expiresAt,
+	}
 	if deviceName != "" {
 		params.DeviceName = &deviceName
 	}
-	if err := r.queries.InsertSession(ctx, params); err != nil {
+	n, err := r.queries.InsertPasswordSession(ctx, params)
+	if err != nil {
 		return fmt.Errorf("insert session: %w", err)
+	}
+	if n == 0 {
+		return ErrInvalidCredentials
+	}
+	return nil
+}
+
+func (r *Repository) SetPassword(ctx context.Context, tx pgx.Tx, userID uuid.UUID, hash string) error {
+	if err := r.queries.WithTx(tx).SetPassword(ctx, db.SetPasswordParams{ID: userID, PasswordHash: hash}); err != nil {
+		return fmt.Errorf("set password: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) RevokeUserSessions(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	if err := r.queries.WithTx(tx).RevokeUserSessions(ctx, userID); err != nil {
+		return fmt.Errorf("revoke user sessions: %w", err)
+	}
+	return nil
+}
+
+// ExpireTokens cancels the user's unused tokens for a purpose.
+func (r *Repository) ExpireTokens(ctx context.Context, tx pgx.Tx, userID uuid.UUID, purpose string) error {
+	err := r.queries.WithTx(tx).ExpireVerificationTokens(ctx, db.ExpireVerificationTokensParams{UserID: userID, Purpose: purpose})
+	if err != nil {
+		return fmt.Errorf("expire %s tokens: %w", purpose, err)
 	}
 	return nil
 }
