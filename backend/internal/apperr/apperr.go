@@ -2,6 +2,8 @@
 // HTTP; httpx decides the status for each code.
 package apperr
 
+import "time"
+
 // Error is a failure the client may see. Declare one per case in a module's
 // model.go, for example:
 //
@@ -10,6 +12,8 @@ type Error struct {
 	Code   string
 	Detail string
 	Fields []Field
+	// RetryAfter says how long to wait before trying again, if that helps.
+	RetryAfter time.Duration
 }
 
 // Field is one invalid input.
