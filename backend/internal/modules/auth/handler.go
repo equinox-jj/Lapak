@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
@@ -164,4 +165,84 @@ func (h *Handler) ResetPassword(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) GetMe(c *gin.Context) {
+	profile, err := h.service.Profile(c.Request.Context(), httpx.CurrentIdentity(c).UserID)
+	writeProfile(c, profile, err)
+}
+
+func (h *Handler) UpdateMe(c *gin.Context) {
+	var req openapi.UpdateMeRequest
+	if err := httpx.Decode(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	profile, err := h.service.UpdateProfile(c.Request.Context(), httpx.CurrentIdentity(c).UserID, ProfileChanges{
+		FullName: req.FullName, Phone: req.Phone, AvatarURL: req.AvatarUrl,
+	})
+	writeProfile(c, profile, err)
+}
+
+func writeProfile(c *gin.Context, p Profile, err error) {
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	data := openapi.Profile{
+		Id:            p.ID.String(),
+		Email:         p.Email,
+		FullName:      p.FullName,
+		EmailVerified: p.EmailVerified,
+		Phone:         optional(p.Phone),
+		AvatarUrl:     optional(p.AvatarURL),
+		Roles:         make([]openapi.UserRole, len(p.Roles)),
+	}
+	for i, r := range p.Roles {
+		data.Roles[i] = openapi.UserRole{Code: r.Code, Name: r.Name, Permissions: r.Permissions}
+		if r.StoreID != nil {
+			data.Roles[i].StoreId = optional(r.StoreID.String())
+		}
+	}
+	httpx.JSON(c.Writer, http.StatusOK, openapi.ProfileResponse{Data: data})
+}
+
+func (h *Handler) ListSessions(c *gin.Context) {
+	identity := httpx.CurrentIdentity(c)
+	devices, err := h.service.Devices(c.Request.Context(), identity.UserID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	data := make([]openapi.Session, len(devices))
+	for i, d := range devices {
+		data[i] = openapi.Session{
+			Id:         d.SessionID.String(),
+			DeviceName: optional(d.Name),
+			CreatedAt:  d.CreatedAt.UTC(),
+			Current:    d.SessionID == identity.SessionID,
+		}
+	}
+	httpx.JSON(c.Writer, http.StatusOK, openapi.SessionsResponse{Data: data})
+}
+
+func (h *Handler) RevokeSession(c *gin.Context, id string) {
+	sessionID, err := uuid.Parse(id)
+	if err != nil {
+		httpx.Fail(c, ErrSessionNotFound)
+		return
+	}
+	if err := h.service.RevokeDevice(c.Request.Context(), httpx.CurrentIdentity(c).UserID, sessionID); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// optional leaves an empty value out of the response.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

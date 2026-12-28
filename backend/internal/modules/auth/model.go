@@ -16,6 +16,7 @@ var (
 	ErrAccountSuspended   = apperr.New("ACCOUNT_SUSPENDED", "This account is suspended.")
 	ErrUnauthorized       = apperr.New("UNAUTHORIZED", "Log in to continue.")
 	ErrTokenReused        = apperr.New("TOKEN_REUSED", "This session has ended. Log in again.")
+	ErrSessionNotFound    = apperr.New("SESSION_NOT_FOUND", "This session has already ended.")
 )
 
 // Values of verification_tokens.purpose.
@@ -35,6 +36,36 @@ type User struct {
 	Email         string
 	FullName      string
 	EmailVerified bool
+}
+
+// Profile is what users see and change about themselves.
+type Profile struct {
+	User
+	Phone     string
+	AvatarURL string
+	Roles     []Role
+}
+
+type Role struct {
+	Code        string
+	Name        string
+	StoreID     *uuid.UUID // nil for platform roles
+	Permissions []string
+}
+
+// ProfileChanges holds nil for fields that stay the same. An empty phone or
+// avatar URL removes it.
+type ProfileChanges struct {
+	FullName  *string
+	Phone     *string
+	AvatarURL *string
+}
+
+// Device is an active session as its owner sees it.
+type Device struct {
+	SessionID uuid.UUID
+	Name      string
+	CreatedAt time.Time
 }
 
 type RegisterInput struct {

@@ -119,11 +119,7 @@ func (r *Repository) CredentialsByEmail(ctx context.Context, email string) (Cred
 	if err != nil {
 		return Credentials{}, false, fmt.Errorf("get user by email: %w", err)
 	}
-	creds := Credentials{UserID: row.ID, Status: row.Status}
-	if row.PasswordHash != nil {
-		creds.PasswordHash = *row.PasswordHash
-	}
-	return creds, true, nil
+	return Credentials{UserID: row.ID, Status: row.Status, PasswordHash: deref(row.PasswordHash)}, true, nil
 }
 
 // InsertPasswordSession returns ErrInvalidCredentials when the password changed
@@ -219,4 +215,66 @@ func revokeSession(ctx context.Context, q *db.Queries, id uuid.UUID) error {
 		return fmt.Errorf("revoke session: %w", err)
 	}
 	return nil
+}
+
+// Profile returns ErrUnauthorized when the user is no longer active.
+func (r *Repository) Profile(ctx context.Context, userID uuid.UUID) (Profile, error) {
+	row, err := r.queries.GetActiveUser(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Profile{}, ErrUnauthorized
+	}
+	if err != nil {
+		return Profile{}, fmt.Errorf("get user: %w", err)
+	}
+	roles, err := r.queries.ListUserRoles(ctx, userID)
+	if err != nil {
+		return Profile{}, fmt.Errorf("list user roles: %w", err)
+	}
+	p := Profile{User: toUser(row), Phone: deref(row.Phone), AvatarURL: deref(row.AvatarUrl), Roles: make([]Role, len(roles))}
+	for i, role := range roles {
+		p.Roles[i] = Role{Code: role.Code, Name: role.Name, StoreID: role.StoreID, Permissions: role.Permissions}
+	}
+	return p, nil
+}
+
+func (r *Repository) UpdateProfile(ctx context.Context, userID uuid.UUID, in ProfileChanges) error {
+	err := r.queries.UpdateProfile(ctx, db.UpdateProfileParams{
+		ID: userID, FullName: in.FullName, Phone: in.Phone, AvatarUrl: in.AvatarURL,
+	})
+	if err != nil {
+		return fmt.Errorf("update profile: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) ActiveDevices(ctx context.Context, userID uuid.UUID) ([]Device, error) {
+	rows, err := r.queries.ListActiveSessions(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list sessions: %w", err)
+	}
+	devices := make([]Device, len(rows))
+	for i, row := range rows {
+		devices[i] = Device{SessionID: row.ID, Name: deref(row.DeviceName), CreatedAt: row.CreatedAt}
+	}
+	return devices, nil
+}
+
+// RevokeOwnSession returns ErrSessionNotFound unless the user has this active
+// session.
+func (r *Repository) RevokeOwnSession(ctx context.Context, userID, sessionID uuid.UUID) error {
+	n, err := r.queries.RevokeOwnSession(ctx, db.RevokeOwnSessionParams{ID: sessionID, UserID: userID})
+	if err != nil {
+		return fmt.Errorf("revoke session: %w", err)
+	}
+	if n == 0 {
+		return ErrSessionNotFound
+	}
+	return nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
