@@ -179,11 +179,13 @@ type OrderStatusHistory struct {
 }
 
 type OutboxEvent struct {
-	ID          int64
-	Topic       string
-	Payload     []byte
-	PublishedAt *time.Time
-	CreatedAt   time.Time
+	ID            int64
+	Topic         string
+	Payload       []byte
+	PublishedAt   *time.Time
+	CreatedAt     time.Time
+	Attempts      int32
+	NextAttemptAt time.Time
 }
 
 type Payment struct {

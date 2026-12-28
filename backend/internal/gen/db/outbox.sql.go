@@ -9,6 +9,47 @@ import (
 	"context"
 )
 
+const claimOutboxEvent = `-- name: ClaimOutboxEvent :one
+UPDATE outbox_events
+SET attempts = attempts + 1,
+    next_attempt_at = now() + least(interval '30 seconds' * power(2, attempts), interval '1 hour')
+WHERE id = (
+  SELECT e.id FROM outbox_events e
+  WHERE e.published_at IS NULL AND e.next_attempt_at <= now()
+    AND e.attempts < $1 AND e.topic = ANY($2::text[])
+  ORDER BY e.id
+  LIMIT 1
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING id, topic, payload, attempts
+`
+
+type ClaimOutboxEventParams struct {
+	MaxAttempts int32
+	Topics      []string
+}
+
+type ClaimOutboxEventRow struct {
+	ID       int64
+	Topic    string
+	Payload  []byte
+	Attempts int32
+}
+
+// Schedules the next attempt before this one runs, so a crash is retried too.
+// Waits 30 seconds after the first attempt and doubles, up to an hour.
+func (q *Queries) ClaimOutboxEvent(ctx context.Context, arg ClaimOutboxEventParams) (ClaimOutboxEventRow, error) {
+	row := q.db.QueryRow(ctx, claimOutboxEvent, arg.MaxAttempts, arg.Topics)
+	var i ClaimOutboxEventRow
+	err := row.Scan(
+		&i.ID,
+		&i.Topic,
+		&i.Payload,
+		&i.Attempts,
+	)
+	return i, err
+}
+
 const insertOutboxEvent = `-- name: InsertOutboxEvent :exec
 INSERT INTO outbox_events (topic, payload) VALUES ($1, $2)
 `
@@ -21,5 +62,14 @@ type InsertOutboxEventParams struct {
 // Call in the same transaction as the change the event describes.
 func (q *Queries) InsertOutboxEvent(ctx context.Context, arg InsertOutboxEventParams) error {
 	_, err := q.db.Exec(ctx, insertOutboxEvent, arg.Topic, arg.Payload)
+	return err
+}
+
+const markOutboxEventPublished = `-- name: MarkOutboxEventPublished :exec
+UPDATE outbox_events SET published_at = now() WHERE id = $1
+`
+
+func (q *Queries) MarkOutboxEventPublished(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, markOutboxEventPublished, id)
 	return err
 }

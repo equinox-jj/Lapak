@@ -89,8 +89,16 @@ type UserResponse struct {
 	Data User `json:"data"`
 }
 
+// VerifyEmailRequest defines model for VerifyEmailRequest.
+type VerifyEmailRequest struct {
+	Token string `json:"token"`
+}
+
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
+
+// VerifyEmailJSONRequestBody defines body for VerifyEmail for application/json ContentType.
+type VerifyEmailJSONRequestBody = VerifyEmailRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -103,6 +111,9 @@ type ServerInterface interface {
 	// Register Create an account with the customer role and queue a verification email
 	// (POST /v1/auth/register)
 	Register(c *gin.Context)
+	// VerifyEmail Confirm an email address with the token from the verification email
+	// (POST /v1/auth/verify-email)
+	VerifyEmail(c *gin.Context)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -153,6 +164,19 @@ func (siw *ServerInterfaceWrapper) Register(c *gin.Context) {
 	siw.Handler.Register(c)
 }
 
+// VerifyEmail operation middleware
+func (siw *ServerInterfaceWrapper) VerifyEmail(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.VerifyEmail(c)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -183,4 +207,5 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/healthz", wrapper.GetHealth)
 	router.GET(options.BaseURL+"/readyz", wrapper.GetReadiness)
 	router.POST(options.BaseURL+"/v1/auth/register", wrapper.Register)
+	router.POST(options.BaseURL+"/v1/auth/verify-email", wrapper.VerifyEmail)
 }

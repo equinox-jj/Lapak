@@ -18,7 +18,7 @@ This is project setup only: the apps start and connect, and no features or UI co
 Needs Docker, Go 1.27, Node 26, Flutter 3.50, sqlc 1.31.1 and golangci-lint 2.15.
 
 ```sh
-make up                                   # API on :8090, PostgreSQL :5434, Redis :6380, storage :9100 (console :9101)
+make up                                   # API on :8090, PostgreSQL :5434, Redis :6380, storage :9100 (console :9101), email http://localhost:8026
 curl localhost:8090/readyz
 
 cd web && npm install && npm run dev      # http://localhost:3000

@@ -18,6 +18,11 @@ type Config struct {
 	DBMaxConns int32
 	RedisURL   string
 	HTTPAddr   string
+	// Only the worker sends email, so mailer reports these when they are missing.
+	SMTPURL  string // smtp://user:password@host:port
+	MailFrom string
+	// WebURL starts the links in emails.
+	WebURL string
 }
 
 func Load() (Config, error) {
@@ -25,6 +30,9 @@ func Load() (Config, error) {
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		RedisURL:    os.Getenv("REDIS_URL"),
 		HTTPAddr:    or(os.Getenv("HTTP_ADDR"), ":8080"),
+		SMTPURL:     os.Getenv("SMTP_URL"),
+		MailFrom:    os.Getenv("MAIL_FROM"),
+		WebURL:      os.Getenv("WEB_URL"),
 	}
 	var errs []error
 	if c.DatabaseURL == "" {

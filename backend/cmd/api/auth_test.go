@@ -67,3 +67,58 @@ func TestRegister(t *testing.T) {
 		t.Errorf("malformed JSON: got %d %s", w.Code, w.Body)
 	}
 }
+
+func TestVerifyEmail(t *testing.T) {
+	var engine *gin.Engine
+	var pool *pgxpool.Pool
+	newAPI(t, &engine, &pool)
+	var userID uuid.UUID
+	err := pool.QueryRow(t.Context(), `INSERT INTO users (email, full_name) VALUES ($1, 'Budi') RETURNING id`,
+		uuid.NewString()+"@example.com").Scan(&userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newToken := func(purpose, lifetime string) string {
+		token := uuid.NewString()
+		_, err := pool.Exec(t.Context(), `
+			INSERT INTO verification_tokens (user_id, purpose, token_hash, expires_at)
+			VALUES ($1, $2, encode(sha256($3::text::bytea), 'hex'), now() + $4::text::interval)`,
+			userID, purpose, token, lifetime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	verified := func() (v bool) {
+		if err := pool.QueryRow(t.Context(), `SELECT email_verified_at IS NOT NULL FROM users WHERE id = $1`, userID).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	verify := func(token string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/auth/verify-email", strings.NewReader(`{"token":"`+token+`"}`)))
+		return w
+	}
+	refused := func(name, token string) {
+		t.Helper()
+		if w := verify(token); w.Code != 400 || !strings.Contains(w.Body.String(), `"code":"INVALID_TOKEN"`) {
+			t.Errorf("%s: got %d %s", name, w.Code, w.Body)
+		}
+	}
+
+	refused("unknown", "nope")
+	refused("expired", newToken("verify_email", "-1 second"))
+	refused("other purpose", newToken("reset_password", "1 hour"))
+	if verified() {
+		t.Fatal("a refused token verified the email")
+	}
+	token := newToken("verify_email", "1 hour")
+	if w := verify(token); w.Code != 204 || w.Body.Len() != 0 {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+	if !verified() {
+		t.Error("the email is not verified")
+	}
+	refused("used", token)
+}
