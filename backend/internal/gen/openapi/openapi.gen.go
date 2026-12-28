@@ -29,16 +29,40 @@ func (e HealthStatus) Valid() bool {
 
 // Defines values for RoleScope.
 const (
-	Platform RoleScope = "platform"
-	Store    RoleScope = "store"
+	RoleScopePlatform RoleScope = "platform"
+	RoleScopeStore    RoleScope = "store"
 )
 
 // Valid indicates whether the value is a known member of the RoleScope enum.
 func (e RoleScope) Valid() bool {
 	switch e {
-	case Platform:
+	case RoleScopePlatform:
 		return true
-	case Store:
+	case RoleScopeStore:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StoreStatus.
+const (
+	Approved  StoreStatus = "approved"
+	Pending   StoreStatus = "pending"
+	Rejected  StoreStatus = "rejected"
+	Suspended StoreStatus = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the StoreStatus enum.
+func (e StoreStatus) Valid() bool {
+	switch e {
+	case Approved:
+		return true
+	case Pending:
+		return true
+	case Rejected:
+		return true
+	case Suspended:
 		return true
 	default:
 		return false
@@ -158,6 +182,17 @@ type CreateRoleRequest struct {
 
 	// Scope A store role is always assigned for one store; a platform role never is.
 	Scope RoleScope `json:"scope"`
+}
+
+// CreateStoreRequest defines model for CreateStoreRequest.
+type CreateStoreRequest struct {
+	// Description May have line breaks
+	Description *string `json:"description,omitempty"`
+
+	// Name Unique
+	//
+	// Example: Toko Budi
+	Name string `json:"name"`
 }
 
 // FieldError defines model for FieldError.
@@ -342,6 +377,35 @@ type SessionsResponse struct {
 	Data []Session `json:"data"`
 }
 
+// Store defines model for Store.
+type Store struct {
+	Description *string `json:"description,omitempty"`
+
+	// Id UUID
+	Id      string  `json:"id"`
+	LogoUrl *string `json:"logoUrl,omitempty"`
+	Name    string  `json:"name"`
+
+	// Slug Fixed once the store is approved
+	//
+	// Example: toko-budi
+	Slug   string      `json:"slug"`
+	Status StoreStatus `json:"status"`
+}
+
+// StoreResponse defines model for StoreResponse.
+type StoreResponse struct {
+	Data Store `json:"data"`
+}
+
+// StoreStatus defines model for StoreStatus.
+type StoreStatus string
+
+// StoresResponse defines model for StoresResponse.
+type StoresResponse struct {
+	Data []Store `json:"data"`
+}
+
 // Tokens defines model for Tokens.
 type Tokens struct {
 	AccessToken string `json:"accessToken"`
@@ -401,6 +465,16 @@ type UpdateMeRequest struct {
 type UpdateRoleRequest struct {
 	Name        string   `json:"name"`
 	Permissions []string `json:"permissions"`
+}
+
+// UpdateStoreRequest defines model for UpdateStoreRequest.
+type UpdateStoreRequest struct {
+	// Description Empty removes it
+	Description *string `json:"description,omitempty"`
+
+	// LogoUrl An https URL. Empty removes it.
+	LogoUrl *string `json:"logoUrl,omitempty"`
+	Name    *string `json:"name,omitempty"`
 }
 
 // User defines model for User.
@@ -492,6 +566,12 @@ type CreateAddressJSONRequestBody = CreateAddressRequest
 // UpdateAddressJSONRequestBody defines body for UpdateAddress for application/json ContentType.
 type UpdateAddressJSONRequestBody = UpdateAddressRequest
 
+// CreateStoreJSONRequestBody defines body for CreateStore for application/json ContentType.
+type CreateStoreJSONRequestBody = CreateStoreRequest
+
+// UpdateStoreJSONRequestBody defines body for UpdateStore for application/json ContentType.
+type UpdateStoreJSONRequestBody = UpdateStoreRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetHealth The process is alive
@@ -572,6 +652,18 @@ type ServerInterface interface {
 	// RevokeSession Sign out one device
 	// (DELETE /v1/me/sessions/{id})
 	RevokeSession(c *gin.Context, id string)
+	// CreateStore Open a store, which then waits for approval. Needs a verified email.
+	// (POST /v1/stores)
+	CreateStore(c *gin.Context)
+	// ListMyStores The stores the user owns or has a role in, whatever their status
+	// (GET /v1/stores/mine)
+	ListMyStores(c *gin.Context)
+	// UpdateStore Change a store. Fields that are left out stay the same.
+	// (PATCH /v1/stores/{storeId})
+	UpdateStore(c *gin.Context, storeId string)
+	// ResubmitStore Ask for approval again after a rejection
+	// (POST /v1/stores/{storeId}/resubmit)
+	ResubmitStore(c *gin.Context, storeId string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1064,6 +1156,82 @@ func (siw *ServerInterfaceWrapper) RevokeSession(c *gin.Context) {
 	siw.Handler.RevokeSession(c, id)
 }
 
+// CreateStore operation middleware
+func (siw *ServerInterfaceWrapper) CreateStore(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateStore(c)
+}
+
+// ListMyStores operation middleware
+func (siw *ServerInterfaceWrapper) ListMyStores(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListMyStores(c)
+}
+
+// UpdateStore operation middleware
+func (siw *ServerInterfaceWrapper) UpdateStore(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateStore(c, storeId)
+}
+
+// ResubmitStore operation middleware
+func (siw *ServerInterfaceWrapper) ResubmitStore(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ResubmitStore(c, storeId)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -1108,6 +1276,10 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/me/addresses", wrapper.CreateAddress)
 	router.DELETE(options.BaseURL+"/v1/me/addresses/:id", wrapper.DeleteAddress)
 	router.PATCH(options.BaseURL+"/v1/me/addresses/:id", wrapper.UpdateAddress)
+	router.POST(options.BaseURL+"/v1/stores", wrapper.CreateStore)
+	router.GET(options.BaseURL+"/v1/stores/mine", wrapper.ListMyStores)
+	router.PATCH(options.BaseURL+"/v1/stores/:storeId", wrapper.UpdateStore)
+	router.POST(options.BaseURL+"/v1/stores/:storeId/resubmit", wrapper.ResubmitStore)
 	router.GET(options.BaseURL+"/v1/admin/permissions", wrapper.ListPermissions)
 	router.GET(options.BaseURL+"/v1/admin/roles", wrapper.ListRoles)
 	router.POST(options.BaseURL+"/v1/admin/roles", wrapper.CreateRole)

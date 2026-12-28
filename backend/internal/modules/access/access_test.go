@@ -59,12 +59,13 @@ func TestStoreRoutesNeedARoleInThatStore(t *testing.T) {
 
 	t.Cleanup(pool.Close)
 
-	// Two stores of one owner, who is a seller in the first only.
+	// The user is a seller in the first store only.
 	var userID, ownStore, otherStore uuid.UUID
 	err = pool.QueryRow(t.Context(), `
 		WITH u AS (INSERT INTO users (email, full_name) VALUES ($1, 'Siti') RETURNING id),
-		a AS (INSERT INTO stores (owner_id, name, slug) SELECT id, 'A', 'a-' || id FROM u RETURNING id),
-		b AS (INSERT INTO stores (owner_id, name, slug) SELECT id, 'B', 'b-' || id FROM u RETURNING id),
+		o AS (INSERT INTO users (email, full_name) VALUES ('other-' || $1, 'Budi') RETURNING id),
+		a AS (INSERT INTO stores (owner_id, name, slug) SELECT id, id::text, id::text FROM u RETURNING id),
+		b AS (INSERT INTO stores (owner_id, name, slug) SELECT id, id::text, id::text FROM o RETURNING id),
 		ur AS (
 			INSERT INTO user_roles (user_id, role_id, store_id)
 			SELECT u.id, r.id, a.id FROM u, a, roles r WHERE r.code = 'seller'

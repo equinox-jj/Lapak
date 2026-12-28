@@ -30,6 +30,12 @@ func TestRoutesMatchContract(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// These check access in their service, because the owner needs no role yet.
+	checkedByService := map[string]bool{
+		"PATCH /v1/stores/:storeId":         true,
+		"POST /v1/stores/:storeId/resubmit": true,
+	}
+
 	public, permissions := map[string]bool{}, map[string]string{}
 	for path, item := range spec.Paths {
 		for method, op := range map[string]*operation{
@@ -50,7 +56,8 @@ func TestRoutesMatchContract(t *testing.T) {
 
 			if op.Permission != "" {
 				permissions[route] = op.Permission
-			} else if strings.HasPrefix(path, "/v1/admin/") {
+			} else if !checkedByService[route] &&
+				(strings.HasPrefix(path, "/v1/admin/") || strings.HasPrefix(path, "/v1/stores/{storeId}")) {
 				t.Errorf("%s needs an x-permission", route)
 			}
 		}

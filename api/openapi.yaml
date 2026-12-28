@@ -267,6 +267,89 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/stores:
+    post:
+      operationId: createStore
+      summary: Open a store, which then waits for approval. Needs a verified email.
+      tags: [Stores]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateStoreRequest" }
+      responses:
+        "201":
+          description: Store waiting for approval
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/mine:
+    get:
+      operationId: listMyStores
+      summary: The stores the user owns or has a role in, whatever their status
+      tags: [Stores]
+      responses:
+        "200":
+          description: "Every such store, so there is no pagination"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoresResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateStore
+      summary: Change a store. Fields that are left out stay the same.
+      description: >-
+        The owner may do this until the store is approved. After that it needs
+        store:manage for the store, which the API checks itself.
+      tags: [Stores]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateStoreRequest" }
+      responses:
+        "200":
+          description: The changed store
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/resubmit:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: resubmitStore
+      summary: Ask for approval again after a rejection
+      description: >-
+        The owner may do this until the store is approved. After that it needs
+        store:manage for the store, which the API checks itself.
+      tags: [Stores]
+      responses:
+        "200":
+          description: The store, pending again
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /v1/admin/permissions:
     get:
       operationId: listPermissions
@@ -748,6 +831,43 @@ components:
       properties:
         before: { type: object, additionalProperties: true, description: Omitted when something was added }
         after: { type: object, additionalProperties: true, description: Omitted when something was removed }
+    CreateStoreRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, description: Unique, example: Toko Budi }
+        description: { type: string, maxLength: 1000, description: May have line breaks }
+    UpdateStoreRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        description: { type: string, maxLength: 1000, description: Empty removes it }
+        logoUrl: { type: string, maxLength: 500, description: An https URL. Empty removes it. }
+    StoreResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Store" }
+    StoresResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Store" }
+    Store:
+      type: object
+      required: [id, name, slug, status]
+      properties:
+        id: { type: string, description: UUID }
+        name: { type: string }
+        slug: { type: string, description: Fixed once the store is approved, example: toko-budi }
+        description: { type: string }
+        logoUrl: { type: string }
+        status: { $ref: "#/components/schemas/StoreStatus" }
+    StoreStatus:
+      type: string
+      enum: [pending, approved, rejected, suspended]
     Pagination:
       type: object
       required: [limit, hasMore]

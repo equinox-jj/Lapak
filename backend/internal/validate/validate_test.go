@@ -11,6 +11,9 @@ import (
 func TestFields(t *testing.T) {
 	text := func(value string) func(*Fields) { return func(f *Fields) { f.Text("x", value, 5) } }
 	optional := func(value string) func(*Fields) { return func(f *Fields) { f.OptionalText("x", value, 5) } }
+	multiline := func(value string) func(*Fields) {
+		return func(f *Fields) { f.OptionalMultilineText("x", value, 5) }
+	}
 	email := func(value string) func(*Fields) { return func(f *Fields) { f.Email("x", value) } }
 	phone := func(value string) func(*Fields) { return func(f *Fields) { f.OptionalPhone("x", value) } }
 	link := func(value string) func(*Fields) { return func(f *Fields) { f.OptionalURL("x", value, 30) } }
@@ -27,6 +30,9 @@ func TestFields(t *testing.T) {
 		"text with line break": {text("a\nb"), "INVALID_FORMAT"},
 		"optional empty":       {optional(""), ""},
 		"optional too long":    {optional("abcdef"), "TOO_LONG"},
+		"multiline":            {multiline("a\r\n\tb"), ""},
+		"multiline too long":   {multiline("abcdef"), "TOO_LONG"},
+		"multiline with NUL":   {multiline("a\x00"), "INVALID_FORMAT"},
 		"email":                {email("budi@example.com"), ""},
 		"email empty":          {email(""), "REQUIRED"},
 		"email without domain": {email("budi"), "INVALID_FORMAT"},

@@ -15,6 +15,12 @@ func (s *Service) Profile(ctx context.Context, userID uuid.UUID) (Profile, error
 	return s.repo.Profile(ctx, userID)
 }
 
+// EmailVerified reports false for users who are no longer active too.
+func (s *Service) EmailVerified(ctx context.Context, userID uuid.UUID) (bool, error) {
+	user, found, err := s.repo.ActiveUser(ctx, userID)
+	return found && user.EmailVerified, err
+}
+
 func (s *Service) UpdateProfile(ctx context.Context, userID uuid.UUID, in ProfileChanges) (Profile, error) {
 	var v validate.Fields
 	if in.FullName != nil {
