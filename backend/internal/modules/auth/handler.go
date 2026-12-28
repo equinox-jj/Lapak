@@ -110,3 +110,29 @@ func (h *Handler) Authenticate(c *gin.Context) {
 	}
 	httpx.SetIdentity(c, httpx.Identity{UserID: session.UserID, SessionID: session.ID})
 }
+
+func (h *Handler) ForgotPassword(c *gin.Context) {
+	var req openapi.ForgotPasswordRequest
+	if err := httpx.Decode(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.service.RequestPasswordReset(c.Request.Context(), req.Email); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) ResetPassword(c *gin.Context) {
+	var req openapi.ResetPasswordRequest
+	if err := httpx.Decode(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.service.ResetPassword(c.Request.Context(), req.Token, req.Password); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

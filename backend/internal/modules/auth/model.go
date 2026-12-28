@@ -18,8 +18,11 @@ var (
 	ErrTokenReused        = apperr.New("TOKEN_REUSED", "This session has ended. Log in again.")
 )
 
-// purposeVerifyEmail is a value of verification_tokens.purpose.
-const purposeVerifyEmail = "verify_email"
+// Values of verification_tokens.purpose.
+const (
+	purposeVerifyEmail   = "verify_email"
+	purposeResetPassword = "reset_password"
+)
 
 // Values of users.status.
 const (
@@ -78,10 +81,14 @@ type Tokens struct {
 	ExpiresIn time.Duration
 }
 
-// TopicUserRegistered asks the worker to send a verification email. The worker
+// Outbox topics. Each asks the worker to email the user a link. The worker
 // creates the token, so the raw value is never stored.
-const TopicUserRegistered = "user.registered"
+const (
+	TopicUserRegistered         = "user.registered"
+	TopicPasswordResetRequested = "user.password_reset_requested"
+)
 
-type UserRegistered struct {
+// UserEvent is the payload of every topic above.
+type UserEvent struct {
 	UserID uuid.UUID `json:"userId"`
 }

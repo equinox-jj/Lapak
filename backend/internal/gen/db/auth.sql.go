@@ -30,6 +30,21 @@ func (q *Queries) AssignPlatformRole(ctx context.Context, arg AssignPlatformRole
 	return result.RowsAffected(), nil
 }
 
+const expireVerificationTokens = `-- name: ExpireVerificationTokens :exec
+UPDATE verification_tokens SET expires_at = now()
+WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
+`
+
+type ExpireVerificationTokensParams struct {
+	UserID  uuid.UUID
+	Purpose string
+}
+
+func (q *Queries) ExpireVerificationTokens(ctx context.Context, arg ExpireVerificationTokensParams) error {
+	_, err := q.db.Exec(ctx, expireVerificationTokens, arg.UserID, arg.Purpose)
+	return err
+}
+
 const getActiveUser = `-- name: GetActiveUser :one
 SELECT id, email, password_hash, full_name, phone, avatar_url, status, email_verified_at, created_at, updated_at FROM users WHERE id = $1 AND status = 'active'
 `
@@ -102,28 +117,37 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 	return i, err
 }
 
-const insertSession = `-- name: InsertSession :exec
+const insertPasswordSession = `-- name: InsertPasswordSession :execrows
 INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, expires_at)
-VALUES ($1, $2, $3, $4, $5)
+SELECT $1, u.id, $2, $3, $4
+FROM users u WHERE u.id = $5 AND u.password_hash = $6::text
+FOR SHARE
 `
 
-type InsertSessionParams struct {
+type InsertPasswordSessionParams struct {
 	ID               uuid.UUID
-	UserID           uuid.UUID
 	RefreshTokenHash string
 	DeviceName       *string
 	ExpiresAt        time.Time
+	UserID           uuid.UUID
+	PasswordHash     string
 }
 
-func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) error {
-	_, err := q.db.Exec(ctx, insertSession,
+// Inserts nothing if the password changed since it was checked. FOR SHARE waits
+// for a reset in progress, so a reset always ends sessions of the old password.
+func (q *Queries) InsertPasswordSession(ctx context.Context, arg InsertPasswordSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertPasswordSession,
 		arg.ID,
-		arg.UserID,
 		arg.RefreshTokenHash,
 		arg.DeviceName,
 		arg.ExpiresAt,
+		arg.UserID,
+		arg.PasswordHash,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertUser = `-- name: InsertUser :one
@@ -219,6 +243,15 @@ func (q *Queries) RevokeSession(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const revokeUserSessions = `-- name: RevokeUserSessions :exec
+UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeUserSessions(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokeUserSessions, userID)
+	return err
+}
+
 const rotateSession = `-- name: RotateSession :exec
 UPDATE sessions SET refresh_token_hash = $1, expires_at = $2 WHERE id = $3
 `
@@ -241,6 +274,20 @@ WHERE id = $1 AND email_verified_at IS NULL
 
 func (q *Queries) SetEmailVerified(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, setEmailVerified, id)
+	return err
+}
+
+const setPassword = `-- name: SetPassword :exec
+UPDATE users SET password_hash = $1::text, updated_at = now() WHERE id = $2
+`
+
+type SetPasswordParams struct {
+	PasswordHash string
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) error {
+	_, err := q.db.Exec(ctx, setPassword, arg.PasswordHash, arg.ID)
 	return err
 }
 

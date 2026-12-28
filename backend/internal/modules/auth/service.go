@@ -51,7 +51,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 		if err := s.repo.AssignPlatformRole(ctx, tx, user.ID, "customer"); err != nil {
 			return err
 		}
-		return s.repo.InsertEvent(ctx, tx, TopicUserRegistered, UserRegistered{UserID: user.ID})
+		return s.repo.InsertEvent(ctx, tx, TopicUserRegistered, UserEvent{UserID: user.ID})
 	})
 	if err != nil {
 		return User{}, err
@@ -70,6 +70,45 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) error {
 	})
 }
 
+// RequestPasswordReset queues a reset email. It does not report whether the
+// account exists.
+func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
+	email = strings.TrimSpace(email)
+	if !isEmail(email) {
+		return nil
+	}
+	creds, found, err := s.repo.CredentialsByEmail(ctx, email)
+	if err != nil || !found || creds.Status != statusActive {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		return s.repo.InsertEvent(ctx, tx, TopicPasswordResetRequested, UserEvent{UserID: creds.UserID})
+	})
+}
+
+// ResetPassword also ends every session and cancels other reset links, in case
+// someone else has access to the account.
+func (s *Service) ResetPassword(ctx context.Context, token, password string) error {
+	if problem := checkNewPassword(password); problem != nil {
+		return apperr.Validation(problem...)
+	}
+	hash := hashPassword(password) // slow, so before the transaction
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		userID, err := s.repo.UseToken(ctx, tx, purposeResetPassword, hashToken(token))
+		if err != nil {
+			return err
+		}
+		// Before revoking: a login in progress now fails or is revoked too.
+		if err := s.repo.SetPassword(ctx, tx, userID, hash); err != nil {
+			return err
+		}
+		if err := s.repo.RevokeUserSessions(ctx, tx, userID); err != nil {
+			return err
+		}
+		return s.repo.ExpireTokens(ctx, tx, userID, purposeResetPassword)
+	})
+}
+
 func (in RegisterInput) validate() error {
 	var fields []apperr.Field
 	add := func(name, code, message string) {
@@ -85,14 +124,7 @@ func (in RegisterInput) validate() error {
 		add("email", "INVALID_FORMAT", "Must be a valid email address.")
 	}
 
-	switch n := utf8.RuneCountInString(in.Password); {
-	case n == 0:
-		add("password", "REQUIRED", "Enter a password.")
-	case n < minPasswordLen:
-		add("password", "TOO_SHORT", "Must be at least 10 characters.")
-	case n > maxPasswordLen:
-		add("password", "TOO_LONG", "Must be at most 128 characters.")
-	}
+	fields = append(fields, checkNewPassword(in.Password)...)
 
 	switch {
 	case in.FullName == "":
@@ -105,6 +137,22 @@ func (in RegisterInput) validate() error {
 
 	if len(fields) > 0 {
 		return apperr.Validation(fields...)
+	}
+	return nil
+}
+
+// checkNewPassword returns the problem with a password, if there is one.
+func checkNewPassword(password string) []apperr.Field {
+	problem := func(code, message string) []apperr.Field {
+		return []apperr.Field{{Name: "password", Code: code, Message: message}}
+	}
+	switch n := utf8.RuneCountInString(password); {
+	case n == 0:
+		return problem("REQUIRED", "Enter a password.")
+	case n < minPasswordLen:
+		return problem("TOO_SHORT", "Must be at least 10 characters.")
+	case n > maxPasswordLen:
+		return problem("TOO_LONG", "Must be at most 128 characters.")
 	}
 	return nil
 }

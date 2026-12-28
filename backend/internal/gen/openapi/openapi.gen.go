@@ -29,6 +29,12 @@ type FieldError struct {
 	Message string `json:"message"`
 }
 
+// ForgotPasswordRequest defines model for ForgotPasswordRequest.
+type ForgotPasswordRequest struct {
+	// Email Example: budi@example.com
+	Email string `json:"email"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status HealthStatus `json:"status"`
@@ -89,6 +95,12 @@ type RegisterRequest struct {
 	Password string `json:"password"`
 }
 
+// ResetPasswordRequest defines model for ResetPasswordRequest.
+type ResetPasswordRequest struct {
+	Password string `json:"password"`
+	Token    string `json:"token"`
+}
+
 // Tokens defines model for Tokens.
 type Tokens struct {
 	AccessToken string `json:"accessToken"`
@@ -128,6 +140,9 @@ type VerifyEmailRequest struct {
 // TokensIssued defines model for TokensIssued.
 type TokensIssued = TokensResponse
 
+// ForgotPasswordJSONRequestBody defines body for ForgotPassword for application/json ContentType.
+type ForgotPasswordJSONRequestBody = ForgotPasswordRequest
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -136,6 +151,9 @@ type RefreshJSONRequestBody = RefreshRequest
 
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
+
+// ResetPasswordJSONRequestBody defines body for ResetPassword for application/json ContentType.
+type ResetPasswordJSONRequestBody = ResetPasswordRequest
 
 // VerifyEmailJSONRequestBody defines body for VerifyEmail for application/json ContentType.
 type VerifyEmailJSONRequestBody = VerifyEmailRequest
@@ -148,6 +166,9 @@ type ServerInterface interface {
 	// GetReadiness PostgreSQL is migrated and Redis is reachable
 	// (GET /readyz)
 	GetReadiness(c *gin.Context)
+	// ForgotPassword Email a password reset link. The response is the same whether or not the account exists.
+	// (POST /v1/auth/forgot-password)
+	ForgotPassword(c *gin.Context)
 	// Login Start a session
 	// (POST /v1/auth/login)
 	Login(c *gin.Context)
@@ -160,6 +181,9 @@ type ServerInterface interface {
 	// Register Create an account with the customer role and queue a verification email
 	// (POST /v1/auth/register)
 	Register(c *gin.Context)
+	// ResetPassword Set a new password with the token from the reset email, and end every session
+	// (POST /v1/auth/reset-password)
+	ResetPassword(c *gin.Context)
 	// VerifyEmail Confirm an email address with the token from the verification email
 	// (POST /v1/auth/verify-email)
 	VerifyEmail(c *gin.Context)
@@ -198,6 +222,19 @@ func (siw *ServerInterfaceWrapper) GetReadiness(c *gin.Context) {
 	}
 
 	siw.Handler.GetReadiness(c)
+}
+
+// ForgotPassword operation middleware
+func (siw *ServerInterfaceWrapper) ForgotPassword(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ForgotPassword(c)
 }
 
 // Login operation middleware
@@ -252,6 +289,19 @@ func (siw *ServerInterfaceWrapper) Register(c *gin.Context) {
 	siw.Handler.Register(c)
 }
 
+// ResetPassword operation middleware
+func (siw *ServerInterfaceWrapper) ResetPassword(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ResetPassword(c)
+}
+
 // VerifyEmail operation middleware
 func (siw *ServerInterfaceWrapper) VerifyEmail(c *gin.Context) {
 
@@ -299,4 +349,6 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/auth/login", wrapper.Login)
 	router.POST(options.BaseURL+"/v1/auth/refresh", wrapper.Refresh)
 	router.POST(options.BaseURL+"/v1/auth/logout", wrapper.Logout)
+	router.POST(options.BaseURL+"/v1/auth/forgot-password", wrapper.ForgotPassword)
+	router.POST(options.BaseURL+"/v1/auth/reset-password", wrapper.ResetPassword)
 }

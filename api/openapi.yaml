@@ -112,6 +112,35 @@ paths:
         "204": { description: Session ended }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+  /v1/auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      summary: Email a password reset link. The response is the same whether or not the account exists.
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForgotPasswordRequest" }
+      responses:
+        "204": { description: A link is sent if the account exists }
+        "400": { $ref: "#/components/responses/Problem" }
+  /v1/auth/reset-password:
+    post:
+      operationId: resetPassword
+      summary: Set a new password with the token from the reset email, and end every session
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "204": { description: Password changed }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -163,6 +192,17 @@ components:
       required: [refreshToken]
       properties:
         refreshToken: { type: string }
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, example: budi@example.com }
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token: { type: string }
+        password: { type: string, minLength: 10, maxLength: 128 }
     TokensResponse:
       type: object
       required: [data]
