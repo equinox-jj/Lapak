@@ -5,13 +5,11 @@ import (
 	"crypto/subtle"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/equinox-jj/Lapak/backend/internal/apperr"
+	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
 const (
@@ -23,10 +21,10 @@ const (
 func (s *Service) Login(ctx context.Context, in LoginInput) (Tokens, error) {
 	in.Email = strings.TrimSpace(in.Email)
 	in.DeviceName = strings.TrimSpace(in.DeviceName)
-	if utf8.RuneCountInString(in.DeviceName) > maxDeviceNameLen || strings.ContainsFunc(in.DeviceName, unicode.IsControl) {
-		return Tokens{}, apperr.Validation(apperr.Field{
-			Name: "deviceName", Code: "INVALID_FORMAT", Message: "Must be at most 100 characters, without control characters.",
-		})
+	var v validate.Fields
+	v.OptionalText("deviceName", in.DeviceName, maxDeviceNameLen)
+	if err := v.Err(); err != nil {
+		return Tokens{}, err
 	}
 
 	creds, err := s.checkPassword(ctx, in.Email, in.Password)
@@ -50,7 +48,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (Tokens, error) {
 func (s *Service) checkPassword(ctx context.Context, email, password string) (Credentials, error) {
 	var creds Credentials
 	var found bool
-	if isEmail(email) {
+	if validate.IsEmail(email) {
 		var err error
 		if creds, found, err = s.repo.CredentialsByEmail(ctx, email); err != nil {
 			return Credentials{}, err
