@@ -2,9 +2,11 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -61,6 +63,46 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 	}
 
 	return user, nil
+}
+
+// EnsureAccount returns the active account with these credentials, creating it
+// with a verified email if the address is free. It is for the operator's own
+// settings, not for requests.
+func (s *Service) EnsureAccount(ctx context.Context, email, password string) (uuid.UUID, error) {
+	in := RegisterInput{Email: strings.TrimSpace(email), Password: password, FullName: "Admin"}
+	if err := in.validate(); err != nil {
+		return uuid.UUID{}, err
+	}
+
+	var user User
+	hash := hashPassword(password) // slow, so before the transaction
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if user, err = s.repo.InsertUser(ctx, tx, in.Email, hash, in.FullName); err != nil {
+			return err
+		}
+
+		if err := s.repo.AssignPlatformRole(ctx, tx, user.ID, "customer"); err != nil {
+			return err
+		}
+
+		return s.repo.SetEmailVerified(ctx, tx, user.ID)
+	})
+	if !errors.Is(err, ErrEmailTaken) {
+		return user.ID, err
+	}
+
+	// Anyone could have registered the address first, so the password must match.
+	creds, err := s.checkPassword(ctx, in.Email, password)
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+
+	if creds.Status != statusActive {
+		return uuid.UUID{}, ErrAccountSuspended
+	}
+
+	return creds.UserID, nil
 }
 
 // VerifyEmail confirms the address of the token's owner.

@@ -1,0 +1,60 @@
+-- name: ListUserPermissions :many
+SELECT DISTINCT ur.store_id, p.code
+FROM user_roles ur
+JOIN role_permissions rp ON rp.role_id = ur.role_id
+JOIN permissions p ON p.id = rp.permission_id
+WHERE ur.user_id = @user_id;
+
+-- name: ListPermissions :many
+SELECT * FROM permissions ORDER BY code;
+
+-- name: ListRoles :many
+SELECT r.id, r.code, r.name, r.scope, r.is_system,
+       ARRAY(SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+             WHERE rp.role_id = r.id ORDER BY p.code)::text[] AS permissions
+FROM roles r
+ORDER BY r.is_system DESC, r.name, r.code;
+
+-- name: LockRole :one
+-- Same columns as ListRoles. FOR UPDATE also stops new assignments of the role.
+SELECT r.id, r.code, r.name, r.scope, r.is_system,
+       ARRAY(SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+             WHERE rp.role_id = r.id ORDER BY p.code)::text[] AS permissions
+FROM roles r
+WHERE r.id = @id
+FOR UPDATE OF r;
+
+-- name: InsertRole :one
+-- Returns no row when the code is taken.
+INSERT INTO roles (code, name, scope) VALUES (@code, @name, @scope)
+ON CONFLICT (code) DO NOTHING
+RETURNING id;
+
+-- name: SetRoleName :exec
+UPDATE roles SET name = @name WHERE id = @id;
+
+-- name: ClearRolePermissions :exec
+DELETE FROM role_permissions WHERE role_id = @role_id;
+
+-- name: AddRolePermissions :exec
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT @role_id, id FROM permissions WHERE code = ANY(@codes::text[]);
+
+-- name: IsRoleInUse :one
+SELECT EXISTS (SELECT FROM user_roles WHERE role_id = @role_id);
+
+-- name: DeleteRole :exec
+DELETE FROM roles WHERE id = @id;
+
+-- name: LockRoleManagers :exec
+-- Makes changes that could remove the last role manager take turns.
+SELECT FROM permissions WHERE code = 'role:manage' FOR NO KEY UPDATE;
+
+-- name: HasRoleManager :one
+SELECT EXISTS (
+  SELECT FROM user_roles ur
+  JOIN users u ON u.id = ur.user_id
+  JOIN role_permissions rp ON rp.role_id = ur.role_id
+  JOIN permissions p ON p.id = rp.permission_id
+  WHERE p.code = 'role:manage' AND ur.store_id IS NULL AND u.status = 'active'
+);
