@@ -32,12 +32,15 @@ func (s *Service) UpdateProfile(ctx context.Context, userID uuid.UUID, in Profil
 		v.OptionalURL("avatarUrl", avatar, maxAvatarURLLen)
 		in.AvatarURL = &avatar
 	}
+
 	if err := v.Err(); err != nil {
 		return Profile{}, err
 	}
+
 	if err := s.repo.UpdateProfile(ctx, userID, in); err != nil {
 		return Profile{}, err
 	}
+
 	return s.repo.Profile(ctx, userID)
 }
 

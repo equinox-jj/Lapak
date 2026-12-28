@@ -18,6 +18,7 @@ func testSigner(t *testing.T, secret string) *signer {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return s
 }
 
@@ -29,11 +30,16 @@ func TestAccessToken(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		return token
 	}
+
 	unsigned, err := jwt.NewWithClaims(jwt.SigningMethodNone, claims{
-		RegisteredClaims: jwt.RegisteredClaims{Issuer: issuer, ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))},
-		SessionID:        session,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    issuer,
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+		SessionID: session,
 	}).SignedString(jwt.UnsafeAllowNoneSignatureType)
 	if err != nil {
 		t.Fatal(err)
@@ -42,6 +48,7 @@ func TestAccessToken(t *testing.T) {
 	if got, err := s.sessionID(sign(s, time.Now())); err != nil || got != session {
 		t.Errorf("valid token: got %v %v", got, err)
 	}
+
 	for name, token := range map[string]string{
 		"empty":          "",
 		"expired":        sign(s, time.Now().Add(-accessTTL-time.Second)),
@@ -67,6 +74,7 @@ func TestVerifyPassword(t *testing.T) {
 			t.Errorf("%q: got %v %v", password, got, err)
 		}
 	}
+
 	if _, err := verifyPassword("x", "$2a$10$bcrypt"); err == nil {
 		t.Error("accepted another hash format")
 	}

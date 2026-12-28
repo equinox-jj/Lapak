@@ -32,12 +32,14 @@ func (c addressClient) call(method, id, body string) *httptest.ResponseRecorder 
 	if id != "" {
 		path += "/" + id
 	}
+
 	return c.send(method, path, c.token, body)
 }
 
 func (c addressClient) saved(w *httptest.ResponseRecorder, status int) openapi.Address {
 	c.t.Helper()
 	c.expect(w, status, "")
+
 	var res openapi.AddressResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
 		c.t.Fatal(err)
@@ -55,6 +57,7 @@ func (c addressClient) list() []openapi.Address {
 	c.t.Helper()
 	w := c.call("GET", "", "")
 	c.expect(w, 200, "")
+
 	var res openapi.AddressesResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
 		c.t.Fatal(err)
@@ -72,6 +75,7 @@ func (c addressClient) defaults() string {
 			ids = append(ids, a.Id)
 		}
 	}
+
 	return strings.Join(ids, ",")
 }
 
@@ -149,6 +153,7 @@ func TestAddressLimit(t *testing.T) {
 	for range 20 {
 		c.add("")
 	}
+
 	c.expect(c.call("POST", "", "{"+addressFields+"}"), 409, "CONFLICT")
 }
 
@@ -156,16 +161,20 @@ func TestConcurrentDefaults(t *testing.T) {
 	c := newAddressClient(t)
 	var wg sync.WaitGroup
 	codes := make([]int, 8)
+
 	for i := range codes {
 		id := c.add("").Id
 		wg.Go(func() { codes[i] = c.call("PATCH", id, `{"isDefault":true}`).Code })
 	}
+
 	wg.Wait()
+
 	for _, code := range codes {
 		if code != 200 {
 			t.Fatalf("status codes %v", codes)
 		}
 	}
+
 	if d := c.defaults(); d == "" || strings.Contains(d, ",") {
 		t.Errorf("defaults %q", d)
 	}

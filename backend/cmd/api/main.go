@@ -59,6 +59,7 @@ func options() fx.Option {
 		fx.Invoke(func(r *gin.Engine, s server) {
 			openapi.RegisterHandlersWithOptions(r, s, openapi.GinServerOptions{
 				Middlewares: []openapi.MiddlewareFunc{s.authenticate},
+
 				// Called when a path or query parameter has the wrong type.
 				ErrorHandler: func(c *gin.Context, err error, _ int) {
 					httpx.Fail(c, apperr.New("BAD_REQUEST", err.Error()))

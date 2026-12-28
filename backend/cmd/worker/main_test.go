@@ -46,10 +46,12 @@ func TestSendsAccountEmails(t *testing.T) {
 			if !strings.HasPrefix(text, "Hi Siti Nurhalizá,") {
 				t.Errorf("email text: %s", text)
 			}
+
 			link := regexp.MustCompile(`http://\S+/` + tt.path + `\?token=([\w-]{43})\s`).FindStringSubmatch(text)
 			if link == nil {
 				t.Fatalf("no link in: %s", text)
 			}
+
 			var minutes float64
 			err = pool.QueryRow(t.Context(), `
 				SELECT round(extract(epoch FROM expires_at - now()) / 60)
@@ -70,8 +72,10 @@ func waitForEmail(t *testing.T, to string) string {
 		if time.Now().After(deadline) {
 			t.Fatal("no email arrived")
 		}
+
 		getJSON(t, mailAPI+"/search?query="+url.QueryEscape("to:"+to), &found)
 	}
+
 	var message struct{ Text string }
 	getJSON(t, mailAPI+"/message/"+found.Messages[0].ID, &message)
 	return strings.ReplaceAll(message.Text, "\r\n", "\n")
@@ -83,7 +87,9 @@ func getJSON(t *testing.T, url string, v any) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer res.Body.Close()
+
 	if err := json.NewDecoder(res.Body).Decode(v); err != nil {
 		t.Fatal(err)
 	}

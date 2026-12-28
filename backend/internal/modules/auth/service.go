@@ -22,6 +22,7 @@ type Service struct {
 	pool   *pgxpool.Pool
 	repo   *Repository
 	signer *signer
+
 	// dummyHash is checked when there is no account, so that login takes the
 	// same time and does not reveal which emails exist.
 	dummyHash string
@@ -35,9 +36,11 @@ func NewService(pool *pgxpool.Pool, repo *Repository, s *signer) *Service {
 func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) {
 	in.Email = strings.TrimSpace(in.Email)
 	in.FullName = strings.TrimSpace(in.FullName)
+
 	if err := in.validate(); err != nil {
 		return User{}, err
 	}
+
 	hash := hashPassword(in.Password) // slow, so before the transaction
 
 	var user User
@@ -46,14 +49,17 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 		if user, err = s.repo.InsertUser(ctx, tx, in.Email, hash, in.FullName); err != nil {
 			return err
 		}
+
 		if err := s.repo.AssignPlatformRole(ctx, tx, user.ID, "customer"); err != nil {
 			return err
 		}
+
 		return s.repo.InsertEvent(ctx, tx, TopicUserRegistered, UserEvent{UserID: user.ID})
 	})
 	if err != nil {
 		return User{}, err
 	}
+
 	return user, nil
 }
 
@@ -64,6 +70,7 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) error {
 		if err != nil {
 			return err
 		}
+
 		return s.repo.SetEmailVerified(ctx, tx, userID)
 	})
 }
@@ -75,10 +82,12 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	if !validate.IsEmail(email) {
 		return nil
 	}
+
 	creds, found, err := s.repo.CredentialsByEmail(ctx, email)
 	if err != nil || !found || creds.Status != statusActive {
 		return err
 	}
+
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		return s.repo.InsertEvent(ctx, tx, TopicPasswordResetRequested, UserEvent{UserID: creds.UserID})
 	})
@@ -90,19 +99,24 @@ func (s *Service) ResetPassword(ctx context.Context, token, password string) err
 	if problem := checkNewPassword(password); problem != nil {
 		return apperr.Validation(problem...)
 	}
+
 	hash := hashPassword(password) // slow, so before the transaction
+
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		userID, err := s.repo.UseToken(ctx, tx, purposeResetPassword, hashToken(token))
 		if err != nil {
 			return err
 		}
+
 		// Before revoking: a login in progress now fails or is revoked too.
 		if err := s.repo.SetPassword(ctx, tx, userID, hash); err != nil {
 			return err
 		}
+
 		if err := s.repo.RevokeUserSessions(ctx, tx, userID); err != nil {
 			return err
 		}
+
 		return s.repo.ExpireTokens(ctx, tx, userID, purposeResetPassword)
 	})
 }
@@ -120,6 +134,7 @@ func checkNewPassword(password string) []apperr.Field {
 	problem := func(code, message string) []apperr.Field {
 		return []apperr.Field{{Name: "password", Code: code, Message: message}}
 	}
+
 	switch n := utf8.RuneCountInString(password); {
 	case n == 0:
 		return problem("REQUIRED", "Enter a password.")
@@ -128,5 +143,6 @@ func checkNewPassword(password string) []apperr.Field {
 	case n > maxPasswordLen:
 		return problem("TOO_LONG", "Must be at most 128 characters.")
 	}
+
 	return nil
 }

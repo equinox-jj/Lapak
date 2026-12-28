@@ -21,6 +21,7 @@ func (h *Handler) ListAddresses(c *gin.Context) {
 	for i, a := range addresses {
 		data[i] = addressBody(a)
 	}
+
 	httpx.JSON(c.Writer, http.StatusOK, openapi.AddressesResponse{Data: data})
 }
 

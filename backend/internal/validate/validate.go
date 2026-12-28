@@ -30,6 +30,7 @@ func (f *Fields) Err() error {
 	if len(f.invalid) == 0 {
 		return nil
 	}
+
 	return apperr.Validation(f.invalid...)
 }
 
@@ -39,6 +40,7 @@ func (f *Fields) Text(name, value string, maxLen int) {
 		f.required(name)
 		return
 	}
+
 	f.OptionalText(name, value, maxLen)
 }
 
@@ -48,7 +50,7 @@ func (f *Fields) OptionalText(name, value string, maxLen int) {
 	case utf8.RuneCountInString(value) > maxLen:
 		f.tooLong(name, maxLen)
 	case strings.ContainsFunc(value, unicode.IsControl): // PostgreSQL refuses \x00
-		f.Add(apperr.Field{Name: name, Code: "INVALID_FORMAT", Message: "Must not contain line breaks or control characters."})
+		f.invalidFormat(name, "Must not contain line breaks or control characters.")
 	}
 }
 
@@ -60,7 +62,7 @@ func (f *Fields) Email(name, value string) {
 	case len(value) > maxEmailLen:
 		f.tooLong(name, maxEmailLen)
 	case !IsEmail(value):
-		f.Add(apperr.Field{Name: name, Code: "INVALID_FORMAT", Message: "Must be a valid email address."})
+		f.invalidFormat(name, "Must be a valid email address.")
 	}
 }
 
@@ -72,13 +74,14 @@ func (f *Fields) Phone(name, value string) {
 		f.required(name)
 		return
 	}
+
 	f.OptionalPhone(name, value)
 }
 
 // OptionalPhone is Phone, but allows an empty value.
 func (f *Fields) OptionalPhone(name, value string) {
 	if value != "" && !phonePattern.MatchString(value) {
-		f.Add(apperr.Field{Name: name, Code: "INVALID_FORMAT", Message: "Must be a phone number with 8 to 15 digits."})
+		f.invalidFormat(name, "Must be a phone number with 8 to 15 digits.")
 	}
 }
 
@@ -92,7 +95,7 @@ func (f *Fields) OptionalURL(name, value string, maxLen int) {
 		return
 	}
 	if u, err := url.Parse(value); err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
-		f.Add(apperr.Field{Name: name, Code: "INVALID_FORMAT", Message: "Must be a web address that starts with https://."})
+		f.invalidFormat(name, "Must be a web address that starts with https://.")
 	}
 }
 
@@ -107,5 +110,13 @@ func (f *Fields) required(name string) {
 }
 
 func (f *Fields) tooLong(name string, maxLen int) {
-	f.Add(apperr.Field{Name: name, Code: "TOO_LONG", Message: "Must be at most " + strconv.Itoa(maxLen) + " characters."})
+	f.Add(apperr.Field{
+		Name:    name,
+		Code:    "TOO_LONG",
+		Message: "Must be at most " + strconv.Itoa(maxLen) + " characters.",
+	})
+}
+
+func (f *Fields) invalidFormat(name, message string) {
+	f.Add(apperr.Field{Name: name, Code: "INVALID_FORMAT", Message: message})
 }

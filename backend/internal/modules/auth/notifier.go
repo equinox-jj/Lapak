@@ -29,6 +29,7 @@ func NewNotifier(repo *Repository, m *mailer.Mailer, cfg config.Config) (*Notifi
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return nil, fmt.Errorf("WEB_URL must be a full URL, got %q", cfg.WebURL)
 	}
+
 	return &Notifier{repo: repo, mailer: m, webURL: u}, nil
 }
 
@@ -45,10 +46,12 @@ func (n *Notifier) sendVerification(ctx context.Context, payload []byte) error {
 	if err != nil || !found || user.EmailVerified {
 		return err
 	}
+
 	link, err := n.newLink(ctx, user, purposeVerifyEmail, verifyEmailTTL, "verify")
 	if err != nil {
 		return err
 	}
+
 	return n.mailer.Send(ctx, mailer.Message{
 		To:      user.Email,
 		Subject: "Verify your email for Lapak",
@@ -68,10 +71,12 @@ func (n *Notifier) sendPasswordReset(ctx context.Context, payload []byte) error 
 	if err != nil || !found {
 		return err
 	}
+
 	link, err := n.newLink(ctx, user, purposeResetPassword, resetPasswordTTL, "reset")
 	if err != nil {
 		return err
 	}
+
 	return n.mailer.Send(ctx, mailer.Message{
 		To:      user.Email,
 		Subject: "Reset your Lapak password",
@@ -93,16 +98,24 @@ func (n *Notifier) recipient(ctx context.Context, payload []byte) (User, bool, e
 	if err := json.Unmarshal(payload, &event); err != nil {
 		return User{}, false, fmt.Errorf("decode event: %w", err)
 	}
+
 	return n.repo.ActiveUser(ctx, event.UserID)
 }
 
 // newLink creates a new token on every attempt, because only hashes are
 // stored. Earlier links keep working until they expire.
-func (n *Notifier) newLink(ctx context.Context, user User, purpose string, ttl time.Duration, path string) (string, error) {
+func (n *Notifier) newLink(
+	ctx context.Context,
+	user User,
+	purpose string,
+	ttl time.Duration,
+	path string,
+) (string, error) {
 	token, hash := newToken()
 	if err := n.repo.InsertToken(ctx, user.ID, purpose, hash, time.Now().Add(ttl)); err != nil {
 		return "", err
 	}
+
 	link := n.webURL.JoinPath(path)
 	link.RawQuery = url.Values{"token": {token}}.Encode()
 	return link.String(), nil

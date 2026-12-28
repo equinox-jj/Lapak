@@ -4,22 +4,25 @@ package apperr
 
 import "time"
 
-// Error is a failure the client may see. Declare one per case in a module's
-// model.go, for example:
-//
-//	var ErrInsufficientStock = apperr.New("INSUFFICIENT_STOCK", "Not enough stock.")
-type Error struct {
-	Code   string
-	Detail string
-	Fields []Field
-	// RetryAfter says how long to wait before trying again, if that helps.
-	RetryAfter time.Duration
-}
+type (
+	// Error is a failure the client may see. Declare one per case in a module's
+	// model.go, for example:
+	//
+	//	var ErrInsufficientStock = apperr.New("INSUFFICIENT_STOCK", "Not enough stock.")
+	Error struct {
+		Code   string
+		Detail string
+		Fields []Field
 
-// Field is one invalid input.
-type Field struct {
-	Name, Code, Message string
-}
+		// RetryAfter says how long to wait before trying again, if that helps.
+		RetryAfter time.Duration
+	}
+
+	// Field is one invalid input.
+	Field struct {
+		Name, Code, Message string
+	}
+)
 
 func New(code, detail string) *Error { return &Error{Code: code, Detail: detail} }
 

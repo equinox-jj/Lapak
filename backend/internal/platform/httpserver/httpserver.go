@@ -25,14 +25,17 @@ var Module = fx.Module("httpserver",
 func newEngine() (*gin.Engine, error) {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
+
 	// Trust no proxy until one is deployed, so clients cannot forge their IP.
 	if err := r.SetTrustedProxies(nil); err != nil {
 		return nil, err
 	}
+
 	r.Use(httpx.Recover(), httpx.TraceAndLog())
 	r.NoRoute(func(c *gin.Context) {
 		httpx.Fail(c, apperr.New("ROUTE_NOT_FOUND", "No such endpoint."))
 	})
+
 	return r, nil
 }
 
@@ -44,6 +47,7 @@ func run(lc fx.Lifecycle, shutdown fx.Shutdowner, cfg config.Config, engine *gin
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
+
 	lc.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
 			// Listen here so a busy port fails startup.
@@ -51,6 +55,7 @@ func run(lc fx.Lifecycle, shutdown fx.Shutdowner, cfg config.Config, engine *gin
 			if err != nil {
 				return err
 			}
+
 			slog.InfoContext(ctx, "api listening", "addr", ln.Addr().String())
 			go func() {
 				if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
@@ -58,6 +63,7 @@ func run(lc fx.Lifecycle, shutdown fx.Shutdowner, cfg config.Config, engine *gin
 					_ = shutdown.Shutdown(fx.ExitCode(1))
 				}
 			}()
+
 			return nil
 		},
 		OnStop: srv.Shutdown, // drains requests until Fx's stop timeout

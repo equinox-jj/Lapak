@@ -26,6 +26,7 @@ func hashPassword(password string) string {
 	salt := make([]byte, argonSaltLen)
 	_, _ = rand.Read(salt) // never fails since Go 1.24
 	key := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version, argonMemory, argonTime, argonThreads,
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key))
@@ -37,19 +38,26 @@ func verifyPassword(password, hash string) (bool, error) {
 	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
 		return false, errors.New("unknown password hash format")
 	}
-	var memory, time uint32
-	var threads uint8
+
+	var (
+		memory, time uint32
+		threads      uint8
+	)
+
 	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &memory, &time, &threads); err != nil {
 		return false, fmt.Errorf("password hash parameters: %w", err)
 	}
+
 	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
 	if err != nil {
 		return false, fmt.Errorf("password hash salt: %w", err)
 	}
+
 	want, err := base64.RawStdEncoding.DecodeString(parts[5])
 	if err != nil || len(want) != argonKeyLen {
 		return false, errors.New("password hash has an invalid key")
 	}
+
 	got := argon2.IDKey([]byte(password), salt, time, memory, threads, argonKeyLen)
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }

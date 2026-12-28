@@ -18,6 +18,7 @@ import (
 const (
 	maxAttempts  = 10
 	pollInterval = time.Second
+
 	// Shorter than the first retry delay, so an attempt ends before the next
 	// can start, and than the app's stop timeout.
 	handleTimeout = 20 * time.Second
@@ -52,25 +53,30 @@ func newRelay(pool *pgxpool.Pool, handlers []Handler) (*relay, error) {
 		if _, ok := r.handlers[h.Topic]; ok {
 			return nil, fmt.Errorf("outbox topic %s has two handlers", h.Topic)
 		}
+
 		r.handlers[h.Topic] = h
 		r.topics = append(r.topics, h.Topic)
 	}
+
 	return r, nil
 }
 
 func run(lc fx.Lifecycle, r *relay) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
+
 	lc.Append(fx.Hook{
 		OnStart: func(context.Context) error {
 			go func() {
 				defer close(done)
 				r.loop(ctx)
 			}()
+
 			return nil
 		},
 		OnStop: func(stopCtx context.Context) error {
 			cancel()
+
 			select {
 			case <-done: // the event in progress has finished
 				return nil
@@ -87,9 +93,11 @@ func (r *relay) loop(ctx context.Context) {
 		if err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "outbox delivery", "error", err)
 		}
+
 		if found && err == nil {
 			continue
 		}
+
 		select {
 		case <-ctx.Done():
 		case <-time.After(pollInterval):
@@ -101,7 +109,8 @@ func (r *relay) loop(ctx context.Context) {
 // failed event is not an error here: it is logged and tried again later.
 func (r *relay) deliverNext(ctx context.Context) (bool, error) {
 	event, err := r.queries.ClaimOutboxEvent(ctx, db.ClaimOutboxEventParams{
-		MaxAttempts: maxAttempts, Topics: r.topics,
+		MaxAttempts: maxAttempts,
+		Topics:      r.topics,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -114,11 +123,13 @@ func (r *relay) deliverNext(ctx context.Context) (bool, error) {
 	ctx = context.WithoutCancel(ctx)
 	handleCtx, cancel := context.WithTimeout(ctx, handleTimeout)
 	defer cancel()
+
 	if err := r.handlers[event.Topic].Handle(handleCtx, event.Payload); err != nil {
 		msg := "outbox event failed, will retry"
 		if event.Attempts >= maxAttempts {
 			msg = "outbox event is dead"
 		}
+
 		slog.ErrorContext(ctx, msg, "error", err,
 			"eventId", event.ID, "topic", event.Topic, "attempt", event.Attempts)
 		return true, nil
@@ -126,8 +137,10 @@ func (r *relay) deliverNext(ctx context.Context) (bool, error) {
 
 	markCtx, cancelMark := context.WithTimeout(ctx, 5*time.Second)
 	defer cancelMark()
+
 	if err := r.queries.MarkOutboxEventPublished(markCtx, event.ID); err != nil {
 		return true, fmt.Errorf("mark event %d published: %w", event.ID, err)
 	}
+
 	return true, nil
 }

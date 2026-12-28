@@ -22,6 +22,7 @@ func (c *client) resetToken(lifetime string) string {
 	if err != nil {
 		c.t.Fatal(err)
 	}
+
 	return token
 }
 
@@ -38,20 +39,24 @@ func TestForgotPassword(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		return n
 	}
+
 	forgot := func(email string) {
 		t.Helper()
 		if w := c.post("forgot-password", "", `{"email":"`+email+`"}`); w.Code != 204 || w.Body.Len() != 0 {
 			t.Errorf("%s: got %d %s", email, w.Code, w.Body)
 		}
 	}
+
 	forgot(c.email)
 	forgot("nobody-" + c.email)
 	forgot("not-an-email")
 	if n := requests(); n != 1 {
 		t.Errorf("queued %d emails", n)
 	}
+
 	c.setStatus("suspended")
 	forgot(c.email)
 	if n := requests(); n != 1 {
@@ -86,12 +91,15 @@ func TestLoginDuringPasswordChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer func() { _ = tx.Rollback(t.Context()) }()
+
 	if _, err := tx.Exec(t.Context(), `
 		UPDATE users SET password_hash = (SELECT password_hash FROM users WHERE email = $2) WHERE email = $1`,
 		c.email, other.email); err != nil {
 		t.Fatal(err)
 	}
+
 	result := make(chan *httptest.ResponseRecorder)
 	go func() { result <- c.login(c.email, password) }()
 	select {
@@ -99,8 +107,10 @@ func TestLoginDuringPasswordChange(t *testing.T) {
 		t.Fatalf("login did not wait: %d %s", w.Code, w.Body)
 	case <-time.After(time.Second):
 	}
+
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+
 	c.expect(<-result, 401, "INVALID_CREDENTIALS")
 }

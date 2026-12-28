@@ -58,6 +58,7 @@ func Fail(c *gin.Context, err error) {
 			return
 		}
 	}
+
 	slog.ErrorContext(c.Request.Context(), "unhandled error",
 		"error", err, "traceId", TraceID(c), "route", c.FullPath())
 	writeProblem(c, http.StatusInternalServerError, &apperr.Error{Code: "INTERNAL_ERROR"})
@@ -65,6 +66,7 @@ func Fail(c *gin.Context, err error) {
 
 func writeProblem(c *gin.Context, status int, e *apperr.Error) {
 	c.Abort()
+
 	p := Problem{
 		Type:     problemBase + strings.ReplaceAll(strings.ToLower(e.Code), "_", "-"),
 		Title:    http.StatusText(status),
@@ -74,14 +76,18 @@ func writeProblem(c *gin.Context, status int, e *apperr.Error) {
 		Code:     e.Code,
 		TraceID:  TraceID(c),
 	}
+
 	if e.Code == "VALIDATION_ERROR" {
 		p.Title = "Validation failed"
 	}
+
 	for _, f := range e.Fields {
 		p.Errors = append(p.Errors, FieldError{Field: f.Name, Code: f.Code, Message: f.Message})
 	}
+
 	if e.RetryAfter > 0 {
 		c.Header("Retry-After", strconv.Itoa(int(math.Ceil(e.RetryAfter.Seconds()))))
 	}
+
 	Error(c.Writer, p)
 }

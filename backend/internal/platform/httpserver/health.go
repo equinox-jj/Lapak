@@ -37,11 +37,13 @@ func (h *Health) GetReadiness(c *gin.Context) {
 	if dbErr == nil && !migrated {
 		dbErr = errors.New("system roles are missing")
 	}
+
 	if err := errors.Join(dbErr, h.redis.Ping(ctx).Err()); err != nil {
 		slog.WarnContext(ctx, "not ready", "error", err, "traceId", httpx.TraceID(c))
 		httpx.Fail(c, apperr.New("SERVICE_UNAVAILABLE", "A dependency is not ready."))
 		return
 	}
+
 	ok(c)
 }
 

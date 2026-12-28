@@ -21,6 +21,7 @@ const (
 func (s *Service) Login(ctx context.Context, in LoginInput) (Tokens, error) {
 	in.Email = strings.TrimSpace(in.Email)
 	in.DeviceName = strings.TrimSpace(in.DeviceName)
+
 	var v validate.Fields
 	v.OptionalText("deviceName", in.DeviceName, maxDeviceNameLen)
 	if err := v.Err(); err != nil {
@@ -31,6 +32,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (Tokens, error) {
 	if err != nil {
 		return Tokens{}, err
 	}
+
 	if creds.Status == statusSuspended {
 		return Tokens{}, ErrAccountSuspended
 	}
@@ -38,34 +40,44 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (Tokens, error) {
 	now := time.Now()
 	sessionID := uuid.New()
 	secret, hash := newToken()
-	if err := s.repo.InsertPasswordSession(ctx, sessionID, creds, hash, in.DeviceName, now.Add(refreshTTL)); err != nil {
+
+	err = s.repo.InsertPasswordSession(ctx, sessionID, creds, hash, in.DeviceName, now.Add(refreshTTL))
+	if err != nil {
 		return Tokens{}, err
 	}
+
 	return s.tokens(creds.UserID, sessionID, secret, now)
 }
 
 // checkPassword does the same work whether or not the account exists.
 func (s *Service) checkPassword(ctx context.Context, email, password string) (Credentials, error) {
-	var creds Credentials
-	var found bool
+	var (
+		creds Credentials
+		found bool
+	)
+
 	if validate.IsEmail(email) {
 		var err error
 		if creds, found, err = s.repo.CredentialsByEmail(ctx, email); err != nil {
 			return Credentials{}, err
 		}
 	}
+
 	usable := found && creds.PasswordHash != "" && creds.Status != "deleted"
 	hash := s.dummyHash
 	if usable {
 		hash = creds.PasswordHash
 	}
+
 	ok, err := verifyPassword(password, hash)
 	if err != nil {
 		return Credentials{}, err
 	}
+
 	if !ok || !usable {
 		return Credentials{}, ErrInvalidCredentials
 	}
+
 	return creds, nil
 }
 
@@ -82,26 +94,32 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (Tokens, err
 	newSecret, newHash := newToken()
 	var session Session
 	reused := false
+
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
 		if session, err = s.repo.LockSession(ctx, tx, sessionID); err != nil {
 			return err
 		}
+
 		if err := session.check(); err != nil {
 			return err
 		}
+
 		if subtle.ConstantTimeCompare([]byte(hashToken(secret)), []byte(session.SecretHash)) == 0 {
 			reused = true // not an error here, which would roll back the revocation
 			return s.repo.RevokeSessionTx(ctx, tx, sessionID)
 		}
+
 		return s.repo.RotateSession(ctx, tx, sessionID, newHash, now.Add(refreshTTL))
 	})
 	if err != nil {
 		return Tokens{}, err
 	}
+
 	if reused {
 		return Tokens{}, ErrTokenReused
 	}
+
 	return s.tokens(session.UserID, sessionID, newSecret, now)
 }
 
@@ -110,6 +128,7 @@ func (s *Service) tokens(userID, sessionID uuid.UUID, secret string, now time.Ti
 	if err != nil {
 		return Tokens{}, err
 	}
+
 	return Tokens{Access: access, Refresh: sessionID.String() + "." + secret, ExpiresIn: accessTTL}, nil
 }
 
@@ -120,10 +139,12 @@ func (s *Service) Authenticate(ctx context.Context, accessToken string) (Session
 	if err != nil {
 		return Session{}, err
 	}
+
 	session, err := s.repo.Session(ctx, id)
 	if err != nil {
 		return Session{}, err
 	}
+
 	return session, session.check()
 }
 

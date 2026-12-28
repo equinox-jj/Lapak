@@ -14,6 +14,7 @@ func TestFields(t *testing.T) {
 	email := func(value string) func(*Fields) { return func(f *Fields) { f.Email("x", value) } }
 	phone := func(value string) func(*Fields) { return func(f *Fields) { f.OptionalPhone("x", value) } }
 	link := func(value string) func(*Fields) { return func(f *Fields) { f.OptionalURL("x", value, 30) } }
+
 	tests := map[string]struct {
 		check func(*Fields)
 		want  string // empty when valid
@@ -44,6 +45,7 @@ func TestFields(t *testing.T) {
 		"URL without host":     {link("https:///a.png"), "INVALID_FORMAT"},
 		"URL with credentials": {link("https://a:b@example.com"), "INVALID_FORMAT"},
 	}
+
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			var f Fields
@@ -53,8 +55,10 @@ func TestFields(t *testing.T) {
 				if err != nil {
 					t.Errorf("got %v", err)
 				}
+
 				return
 			}
+
 			var e *apperr.Error
 			if !errors.As(err, &e) || e.Code != "VALIDATION_ERROR" || len(e.Fields) != 1 ||
 				e.Fields[0].Name != "x" || e.Fields[0].Code != tt.want || e.Fields[0].Message == "" {
@@ -69,6 +73,7 @@ func TestFieldsReportsEveryProblem(t *testing.T) {
 	f.Text("a", "", 5)
 	f.Add(apperr.Field{Name: "b", Code: "CUSTOM"})
 	f.Email("c", "nope")
+
 	var e *apperr.Error
 	if !errors.As(f.Err(), &e) || len(e.Fields) != 3 {
 		t.Errorf("got %+v", f.Err())
