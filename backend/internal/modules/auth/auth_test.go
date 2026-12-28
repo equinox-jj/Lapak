@@ -18,16 +18,13 @@ func TestRegisterInputValidate(t *testing.T) {
 		change func(*RegisterInput)
 		want   []string
 	}{
-		"valid":                   {func(*RegisterInput) {}, nil},
-		"every field missing":     {func(in *RegisterInput) { *in = RegisterInput{} }, []string{"email REQUIRED", "password REQUIRED", "fullName REQUIRED"}},
-		"email without domain":    {func(in *RegisterInput) { in.Email = "budi" }, []string{"email INVALID_FORMAT"}},
-		"email with name":         {func(in *RegisterInput) { in.Email = "Budi <budi@example.com>" }, []string{"email INVALID_FORMAT"}},
-		"email too long":          {func(in *RegisterInput) { in.Email = strings.Repeat("a", 250) + "@b.co" }, []string{"email TOO_LONG"}},
-		"password of 9":           {func(in *RegisterInput) { in.Password = "012345678" }, []string{"password TOO_SHORT"}},
-		"password counts runes":   {func(in *RegisterInput) { in.Password = "ééééé" }, []string{"password TOO_SHORT"}},
-		"password too long":       {func(in *RegisterInput) { in.Password = strings.Repeat("a", 129) }, []string{"password TOO_LONG"}},
-		"name too long":           {func(in *RegisterInput) { in.FullName = strings.Repeat("a", 101) }, []string{"fullName TOO_LONG"}},
-		"name PostgreSQL refuses": {func(in *RegisterInput) { in.FullName = "Bu\x00di" }, []string{"fullName INVALID_FORMAT"}},
+		"valid":                 {func(*RegisterInput) {}, nil},
+		"every field missing":   {func(in *RegisterInput) { *in = RegisterInput{} }, []string{"email REQUIRED", "password REQUIRED", "fullName REQUIRED"}},
+		"invalid email":         {func(in *RegisterInput) { in.Email = "budi" }, []string{"email INVALID_FORMAT"}},
+		"password of 9":         {func(in *RegisterInput) { in.Password = "012345678" }, []string{"password TOO_SHORT"}},
+		"password counts runes": {func(in *RegisterInput) { in.Password = "ééééé" }, []string{"password TOO_SHORT"}},
+		"password too long":     {func(in *RegisterInput) { in.Password = strings.Repeat("a", 129) }, []string{"password TOO_LONG"}},
+		"name too long":         {func(in *RegisterInput) { in.FullName = strings.Repeat("a", 101) }, []string{"fullName TOO_LONG"}},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -2,19 +2,17 @@ package auth
 
 import (
 	"context"
-	"net/mail"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
+	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
 const (
-	maxEmailLen    = 254
 	minPasswordLen = 10
 	maxPasswordLen = 128
 	maxNameLen     = 100
@@ -74,7 +72,7 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) error {
 // account exists.
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
 	email = strings.TrimSpace(email)
-	if !isEmail(email) {
+	if !validate.IsEmail(email) {
 		return nil
 	}
 	creds, found, err := s.repo.CredentialsByEmail(ctx, email)
@@ -110,35 +108,11 @@ func (s *Service) ResetPassword(ctx context.Context, token, password string) err
 }
 
 func (in RegisterInput) validate() error {
-	var fields []apperr.Field
-	add := func(name, code, message string) {
-		fields = append(fields, apperr.Field{Name: name, Code: code, Message: message})
-	}
-
-	switch {
-	case in.Email == "":
-		add("email", "REQUIRED", "Enter your email address.")
-	case len(in.Email) > maxEmailLen:
-		add("email", "TOO_LONG", "Must be at most 254 characters.")
-	case !isEmail(in.Email):
-		add("email", "INVALID_FORMAT", "Must be a valid email address.")
-	}
-
-	fields = append(fields, checkNewPassword(in.Password)...)
-
-	switch {
-	case in.FullName == "":
-		add("fullName", "REQUIRED", "Enter your name.")
-	case utf8.RuneCountInString(in.FullName) > maxNameLen:
-		add("fullName", "TOO_LONG", "Must be at most 100 characters.")
-	case strings.ContainsFunc(in.FullName, unicode.IsControl):
-		add("fullName", "INVALID_FORMAT", "Must not contain control characters.")
-	}
-
-	if len(fields) > 0 {
-		return apperr.Validation(fields...)
-	}
-	return nil
+	var v validate.Fields
+	v.Email("email", in.Email)
+	v.Add(checkNewPassword(in.Password)...)
+	v.Text("fullName", in.FullName, maxNameLen)
+	return v.Err()
 }
 
 // checkNewPassword returns the problem with a password, if there is one.
@@ -155,9 +129,4 @@ func checkNewPassword(password string) []apperr.Field {
 		return problem("TOO_LONG", "Must be at most 128 characters.")
 	}
 	return nil
-}
-
-func isEmail(s string) bool {
-	addr, err := mail.ParseAddress(s)
-	return err == nil && addr.Address == s // refuses "Name <a@b.c>"
 }
