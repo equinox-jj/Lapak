@@ -12,6 +12,8 @@ func TestFields(t *testing.T) {
 	text := func(value string) func(*Fields) { return func(f *Fields) { f.Text("x", value, 5) } }
 	optional := func(value string) func(*Fields) { return func(f *Fields) { f.OptionalText("x", value, 5) } }
 	email := func(value string) func(*Fields) { return func(f *Fields) { f.Email("x", value) } }
+	phone := func(value string) func(*Fields) { return func(f *Fields) { f.OptionalPhone("x", value) } }
+	link := func(value string) func(*Fields) { return func(f *Fields) { f.OptionalURL("x", value, 30) } }
 	tests := map[string]struct {
 		check func(*Fields)
 		want  string // empty when valid
@@ -29,6 +31,16 @@ func TestFields(t *testing.T) {
 		"email without domain": {email("budi"), "INVALID_FORMAT"},
 		"email with name":      {email("Budi <budi@example.com>"), "INVALID_FORMAT"},
 		"email too long":       {email(strings.Repeat("a", 250) + "@b.co"), "TOO_LONG"},
+		"phone":                {phone("+6281234567890"), ""},
+		"phone empty":          {phone(""), ""},
+		"phone too short":      {phone("0812345"), "INVALID_FORMAT"},
+		"phone with letters":   {phone("0812345678x"), "INVALID_FORMAT"},
+		"URL":                  {link("https://example.com/a.png"), ""},
+		"URL empty":            {link(""), ""},
+		"URL too long":         {link("https://example.com/" + strings.Repeat("a", 30)), "TOO_LONG"},
+		"URL with script":      {link("javascript:alert(1)"), "INVALID_FORMAT"},
+		"URL without host":     {link("https:///a.png"), "INVALID_FORMAT"},
+		"URL with credentials": {link("https://a:b@example.com"), "INVALID_FORMAT"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -7,7 +7,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/fx"
 
+	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
+	"github.com/equinox-jj/Lapak/backend/internal/httpx"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/httpserver"
@@ -57,6 +59,10 @@ func options() fx.Option {
 		fx.Invoke(func(r *gin.Engine, s server) {
 			openapi.RegisterHandlersWithOptions(r, s, openapi.GinServerOptions{
 				Middlewares: []openapi.MiddlewareFunc{s.authenticate},
+				// Called when a path or query parameter has the wrong type.
+				ErrorHandler: func(c *gin.Context, err error, _ int) {
+					httpx.Fail(c, apperr.New("BAD_REQUEST", err.Error()))
+				},
 			})
 		}),
 	)

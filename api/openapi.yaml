@@ -149,6 +149,55 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Problem" }
+  /v1/me:
+    get:
+      operationId: getMe
+      summary: The signed-in user, with their roles and permissions
+      tags: [Me]
+      responses:
+        "200": { $ref: "#/components/responses/Me" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateMe
+      summary: Change the profile. Fields that are left out stay the same.
+      tags: [Me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMeRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Me" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/me/sessions:
+    get:
+      operationId: listSessions
+      summary: Devices where the user is signed in, newest first
+      tags: [Me]
+      responses:
+        "200":
+          description: Every active session, so there is no pagination
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionsResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /v1/me/sessions/{id}:
+    delete:
+      operationId: revokeSession
+      summary: Sign out one device
+      tags: [Me]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Session ended }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -160,6 +209,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    Me:
+      description: The signed-in user
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ProfileResponse" }
     TokensIssued:
       description: A new access token and refresh token
       content:
@@ -243,6 +297,55 @@ components:
         email: { type: string }
         fullName: { type: string }
         emailVerified: { type: boolean }
+    UpdateMeRequest:
+      type: object
+      properties:
+        fullName: { type: string, minLength: 1, maxLength: 100 }
+        phone: { type: string, description: 8 to 15 digits with an optional +. Empty removes it., example: "+6281234567890" }
+        avatarUrl: { type: string, maxLength: 500, description: An https URL. Empty removes it. }
+    ProfileResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Profile" }
+    Profile:
+      type: object
+      required: [id, email, fullName, emailVerified, roles]
+      properties:
+        id: { type: string, description: UUID }
+        email: { type: string }
+        fullName: { type: string }
+        emailVerified: { type: boolean }
+        phone: { type: string }
+        avatarUrl: { type: string }
+        roles:
+          type: array
+          items: { $ref: "#/components/schemas/UserRole" }
+    UserRole:
+      type: object
+      required: [code, name, permissions]
+      properties:
+        code: { type: string, example: seller }
+        name: { type: string }
+        storeId: { type: string, description: The only store the permissions apply to. Omitted for platform roles. }
+        permissions:
+          type: array
+          items: { type: string, example: "product:write" }
+    SessionsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Session" }
+    Session:
+      type: object
+      required: [id, createdAt, current]
+      properties:
+        id: { type: string, description: UUID }
+        deviceName: { type: string }
+        createdAt: { type: string, format: date-time }
+        current: { type: boolean, description: Whether this request uses the session }
     Pagination:
       type: object
       required: [limit, hasMore]

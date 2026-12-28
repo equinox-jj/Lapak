@@ -204,6 +204,82 @@ func (q *Queries) InsertVerificationToken(ctx context.Context, arg InsertVerific
 	return err
 }
 
+const listActiveSessions = `-- name: ListActiveSessions :many
+SELECT id, device_name, created_at FROM sessions
+WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+ORDER BY created_at DESC, id
+`
+
+type ListActiveSessionsRow struct {
+	ID         uuid.UUID
+	DeviceName *string
+	CreatedAt  time.Time
+}
+
+func (q *Queries) ListActiveSessions(ctx context.Context, userID uuid.UUID) ([]ListActiveSessionsRow, error) {
+	rows, err := q.db.Query(ctx, listActiveSessions, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveSessionsRow{}
+	for rows.Next() {
+		var i ListActiveSessionsRow
+		if err := rows.Scan(&i.ID, &i.DeviceName, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserRoles = `-- name: ListUserRoles :many
+SELECT r.code, r.name, ur.store_id,
+       COALESCE(array_agg(p.code ORDER BY p.code) FILTER (WHERE p.code IS NOT NULL), '{}')::text[] AS permissions
+FROM user_roles ur
+JOIN roles r ON r.id = ur.role_id
+LEFT JOIN role_permissions rp ON rp.role_id = r.id
+LEFT JOIN permissions p ON p.id = rp.permission_id
+WHERE ur.user_id = $1
+GROUP BY ur.id, r.id
+ORDER BY ur.store_id NULLS FIRST, r.code
+`
+
+type ListUserRolesRow struct {
+	Code        string
+	Name        string
+	StoreID     *uuid.UUID
+	Permissions []string
+}
+
+func (q *Queries) ListUserRoles(ctx context.Context, userID uuid.UUID) ([]ListUserRolesRow, error) {
+	rows, err := q.db.Query(ctx, listUserRoles, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserRolesRow{}
+	for rows.Next() {
+		var i ListUserRolesRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Name,
+			&i.StoreID,
+			&i.Permissions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockSession = `-- name: LockSession :one
 SELECT s.id, s.user_id, s.refresh_token_hash, u.status AS user_status,
        (s.revoked_at IS NULL AND s.expires_at > now())::boolean AS active
@@ -232,6 +308,24 @@ func (q *Queries) LockSession(ctx context.Context, id uuid.UUID) (LockSessionRow
 		&i.Active,
 	)
 	return i, err
+}
+
+const revokeOwnSession = `-- name: RevokeOwnSession :execrows
+UPDATE sessions SET revoked_at = now()
+WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()
+`
+
+type RevokeOwnSessionParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) RevokeOwnSession(ctx context.Context, arg RevokeOwnSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOwnSession, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeSession = `-- name: RevokeSession :exec
@@ -288,6 +382,33 @@ type SetPasswordParams struct {
 
 func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) error {
 	_, err := q.db.Exec(ctx, setPassword, arg.PasswordHash, arg.ID)
+	return err
+}
+
+const updateProfile = `-- name: UpdateProfile :exec
+UPDATE users
+SET full_name = COALESCE($1, full_name),
+    phone = NULLIF(COALESCE($2, phone), ''),
+    avatar_url = NULLIF(COALESCE($3, avatar_url), ''),
+    updated_at = now()
+WHERE id = $4
+`
+
+type UpdateProfileParams struct {
+	FullName  *string
+	Phone     *string
+	AvatarUrl *string
+	ID        uuid.UUID
+}
+
+// NULL keeps a value. An empty phone or avatar URL removes it.
+func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) error {
+	_, err := q.db.Exec(ctx, updateProfile,
+		arg.FullName,
+		arg.Phone,
+		arg.AvatarUrl,
+		arg.ID,
+	)
 	return err
 }
 

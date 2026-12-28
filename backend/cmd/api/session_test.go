@@ -44,7 +44,11 @@ func newClient(t *testing.T) *client {
 }
 
 func (c *client) post(operation, accessToken, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/v1/auth/"+operation, strings.NewReader(body))
+	return c.send(http.MethodPost, "/v1/auth/"+operation, accessToken, body)
+}
+
+func (c *client) send(method, path, accessToken, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.RemoteAddr = c.ip + ":1234"
 	if accessToken != "" {
 		req.Header.Set("Authorization", "Bearer "+accessToken)

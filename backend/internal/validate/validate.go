@@ -4,6 +4,8 @@ package validate
 
 import (
 	"net/mail"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -59,6 +61,29 @@ func (f *Fields) Email(name, value string) {
 		f.tooLong(name, maxEmailLen)
 	case !IsEmail(value):
 		f.Add(apperr.Field{Name: name, Code: "INVALID_FORMAT", Message: "Must be a valid email address."})
+	}
+}
+
+var phonePattern = regexp.MustCompile(`^\+?[0-9]{8,15}$`)
+
+// OptionalPhone checks a phone number without spaces or dashes. It may be empty.
+func (f *Fields) OptionalPhone(name, value string) {
+	if value != "" && !phonePattern.MatchString(value) {
+		f.Add(apperr.Field{Name: name, Code: "INVALID_FORMAT", Message: "Must be a phone number with 8 to 15 digits."})
+	}
+}
+
+// OptionalURL checks an https URL. It may be empty.
+func (f *Fields) OptionalURL(name, value string, maxLen int) {
+	if value == "" {
+		return
+	}
+	if utf8.RuneCountInString(value) > maxLen {
+		f.tooLong(name, maxLen)
+		return
+	}
+	if u, err := url.Parse(value); err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		f.Add(apperr.Field{Name: name, Code: "INVALID_FORMAT", Message: "Must be a web address that starts with https://."})
 	}
 }
 

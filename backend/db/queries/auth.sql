@@ -66,3 +66,32 @@ UPDATE sessions SET revoked_at = now() WHERE user_id = @user_id AND revoked_at I
 -- name: ExpireVerificationTokens :exec
 UPDATE verification_tokens SET expires_at = now()
 WHERE user_id = @user_id AND purpose = @purpose AND used_at IS NULL AND expires_at > now();
+
+-- name: UpdateProfile :exec
+-- NULL keeps a value. An empty phone or avatar URL removes it.
+UPDATE users
+SET full_name = COALESCE(sqlc.narg(full_name), full_name),
+    phone = NULLIF(COALESCE(sqlc.narg(phone), phone), ''),
+    avatar_url = NULLIF(COALESCE(sqlc.narg(avatar_url), avatar_url), ''),
+    updated_at = now()
+WHERE id = @id;
+
+-- name: ListUserRoles :many
+SELECT r.code, r.name, ur.store_id,
+       COALESCE(array_agg(p.code ORDER BY p.code) FILTER (WHERE p.code IS NOT NULL), '{}')::text[] AS permissions
+FROM user_roles ur
+JOIN roles r ON r.id = ur.role_id
+LEFT JOIN role_permissions rp ON rp.role_id = r.id
+LEFT JOIN permissions p ON p.id = rp.permission_id
+WHERE ur.user_id = @user_id
+GROUP BY ur.id, r.id
+ORDER BY ur.store_id NULLS FIRST, r.code;
+
+-- name: ListActiveSessions :many
+SELECT id, device_name, created_at FROM sessions
+WHERE user_id = @user_id AND revoked_at IS NULL AND expires_at > now()
+ORDER BY created_at DESC, id;
+
+-- name: RevokeOwnSession :execrows
+UPDATE sessions SET revoked_at = now()
+WHERE id = @id AND user_id = @user_id AND revoked_at IS NULL AND expires_at > now();

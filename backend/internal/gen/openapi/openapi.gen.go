@@ -4,7 +4,12 @@
 package openapi
 
 import (
+	"fmt"
+	"net/http"
+	"time"
+
 	"github.com/gin-gonic/gin"
+	"github.com/oapi-codegen/runtime"
 )
 
 // Defines values for HealthStatus.
@@ -80,6 +85,24 @@ type Problem struct {
 	Type     string        `json:"type"`
 }
 
+// Profile defines model for Profile.
+type Profile struct {
+	AvatarUrl     *string `json:"avatarUrl,omitempty"`
+	Email         string  `json:"email"`
+	EmailVerified bool    `json:"emailVerified"`
+	FullName      string  `json:"fullName"`
+
+	// Id UUID
+	Id    string     `json:"id"`
+	Phone *string    `json:"phone,omitempty"`
+	Roles []UserRole `json:"roles"`
+}
+
+// ProfileResponse defines model for ProfileResponse.
+type ProfileResponse struct {
+	Data Profile `json:"data"`
+}
+
 // RefreshRequest defines model for RefreshRequest.
 type RefreshRequest struct {
 	RefreshToken string `json:"refreshToken"`
@@ -101,6 +124,23 @@ type ResetPasswordRequest struct {
 	Token    string `json:"token"`
 }
 
+// Session defines model for Session.
+type Session struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Current Whether this request uses the session
+	Current    bool    `json:"current"`
+	DeviceName *string `json:"deviceName,omitempty"`
+
+	// Id UUID
+	Id string `json:"id"`
+}
+
+// SessionsResponse defines model for SessionsResponse.
+type SessionsResponse struct {
+	Data []Session `json:"data"`
+}
+
 // Tokens defines model for Tokens.
 type Tokens struct {
 	AccessToken string `json:"accessToken"`
@@ -115,6 +155,18 @@ type Tokens struct {
 // TokensResponse defines model for TokensResponse.
 type TokensResponse struct {
 	Data Tokens `json:"data"`
+}
+
+// UpdateMeRequest defines model for UpdateMeRequest.
+type UpdateMeRequest struct {
+	// AvatarUrl An https URL. Empty removes it.
+	AvatarUrl *string `json:"avatarUrl,omitempty"`
+	FullName  *string `json:"fullName,omitempty"`
+
+	// Phone 8 to 15 digits with an optional +. Empty removes it.
+	//
+	// Example: +6281234567890
+	Phone *string `json:"phone,omitempty"`
 }
 
 // User defines model for User.
@@ -132,10 +184,24 @@ type UserResponse struct {
 	Data User `json:"data"`
 }
 
+// UserRole defines model for UserRole.
+type UserRole struct {
+	// Code Example: seller
+	Code        string   `json:"code"`
+	Name        string   `json:"name"`
+	Permissions []string `json:"permissions"`
+
+	// StoreId The only store the permissions apply to. Omitted for platform roles.
+	StoreId *string `json:"storeId,omitempty"`
+}
+
 // VerifyEmailRequest defines model for VerifyEmailRequest.
 type VerifyEmailRequest struct {
 	Token string `json:"token"`
 }
+
+// Me defines model for Me.
+type Me = ProfileResponse
 
 // RateLimited defines model for RateLimited.
 type RateLimited = Problem
@@ -160,6 +226,9 @@ type ResetPasswordJSONRequestBody = ResetPasswordRequest
 
 // VerifyEmailJSONRequestBody defines body for VerifyEmail for application/json ContentType.
 type VerifyEmailJSONRequestBody = VerifyEmailRequest
+
+// UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
+type UpdateMeJSONRequestBody = UpdateMeRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -190,6 +259,18 @@ type ServerInterface interface {
 	// VerifyEmail Confirm an email address with the token from the verification email
 	// (POST /v1/auth/verify-email)
 	VerifyEmail(c *gin.Context)
+	// GetMe The signed-in user, with their roles and permissions
+	// (GET /v1/me)
+	GetMe(c *gin.Context)
+	// UpdateMe Change the profile. Fields that are left out stay the same.
+	// (PATCH /v1/me)
+	UpdateMe(c *gin.Context)
+	// ListSessions Devices where the user is signed in, newest first
+	// (GET /v1/me/sessions)
+	ListSessions(c *gin.Context)
+	// RevokeSession Sign out one device
+	// (DELETE /v1/me/sessions/{id})
+	RevokeSession(c *gin.Context, id string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -318,6 +399,70 @@ func (siw *ServerInterfaceWrapper) VerifyEmail(c *gin.Context) {
 	siw.Handler.VerifyEmail(c)
 }
 
+// GetMe operation middleware
+func (siw *ServerInterfaceWrapper) GetMe(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetMe(c)
+}
+
+// UpdateMe operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMe(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateMe(c)
+}
+
+// ListSessions operation middleware
+func (siw *ServerInterfaceWrapper) ListSessions(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListSessions(c)
+}
+
+// RevokeSession operation middleware
+func (siw *ServerInterfaceWrapper) RevokeSession(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RevokeSession(c, id)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -354,4 +499,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/auth/logout", wrapper.Logout)
 	router.POST(options.BaseURL+"/v1/auth/forgot-password", wrapper.ForgotPassword)
 	router.POST(options.BaseURL+"/v1/auth/reset-password", wrapper.ResetPassword)
+	router.GET(options.BaseURL+"/v1/me", wrapper.GetMe)
+	router.PATCH(options.BaseURL+"/v1/me", wrapper.UpdateMe)
+	router.GET(options.BaseURL+"/v1/me/sessions", wrapper.ListSessions)
+	router.DELETE(options.BaseURL+"/v1/me/sessions/:id", wrapper.RevokeSession)
 }
