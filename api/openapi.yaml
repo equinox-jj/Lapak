@@ -29,6 +29,27 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/HealthResponse" }
         "503": { $ref: "#/components/responses/Problem" }
+  /v1/auth/register:
+    post:
+      operationId: register
+      summary: Create an account with the customer role and queue a verification email
+      tags: [Authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201":
+          description: Account created
+          headers:
+            Location: { schema: { type: string, example: /v1/me } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
 components:
   responses:
     Problem:
@@ -49,6 +70,26 @@ components:
       required: [status]
       properties:
         status: { type: string, enum: [ok] }
+    RegisterRequest:
+      type: object
+      required: [email, password, fullName]
+      properties:
+        email: { type: string, maxLength: 254, example: budi@example.com }
+        password: { type: string, minLength: 10, maxLength: 128 }
+        fullName: { type: string, minLength: 1, maxLength: 100, example: Budi Santoso }
+    UserResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/User" }
+    User:
+      type: object
+      required: [id, email, fullName, emailVerified]
+      properties:
+        id: { type: string, description: UUID }
+        email: { type: string }
+        fullName: { type: string }
+        emailVerified: { type: boolean }
     Pagination:
       type: object
       required: [limit, hasMore]
