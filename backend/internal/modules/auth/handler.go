@@ -36,3 +36,16 @@ func (h *Handler) Register(c *gin.Context) {
 		EmailVerified: user.EmailVerified,
 	}})
 }
+
+func (h *Handler) VerifyEmail(c *gin.Context) {
+	var req openapi.VerifyEmailRequest
+	if err := httpx.Decode(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.service.VerifyEmail(c.Request.Context(), req.Token); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

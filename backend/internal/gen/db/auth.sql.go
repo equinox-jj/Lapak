@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -27,6 +28,28 @@ func (q *Queries) AssignPlatformRole(ctx context.Context, arg AssignPlatformRole
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getActiveUser = `-- name: GetActiveUser :one
+SELECT id, email, password_hash, full_name, phone, avatar_url, status, email_verified_at, created_at, updated_at FROM users WHERE id = $1 AND status = 'active'
+`
+
+func (q *Queries) GetActiveUser(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRow(ctx, getActiveUser, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.FullName,
+		&i.Phone,
+		&i.AvatarUrl,
+		&i.Status,
+		&i.EmailVerifiedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const insertUser = `-- name: InsertUser :one
@@ -59,4 +82,55 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (User, e
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertVerificationToken = `-- name: InsertVerificationToken :exec
+INSERT INTO verification_tokens (user_id, purpose, token_hash, expires_at)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertVerificationTokenParams struct {
+	UserID    uuid.UUID
+	Purpose   string
+	TokenHash string
+	ExpiresAt time.Time
+}
+
+func (q *Queries) InsertVerificationToken(ctx context.Context, arg InsertVerificationTokenParams) error {
+	_, err := q.db.Exec(ctx, insertVerificationToken,
+		arg.UserID,
+		arg.Purpose,
+		arg.TokenHash,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const setEmailVerified = `-- name: SetEmailVerified :exec
+UPDATE users SET email_verified_at = now(), updated_at = now()
+WHERE id = $1 AND email_verified_at IS NULL
+`
+
+func (q *Queries) SetEmailVerified(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setEmailVerified, id)
+	return err
+}
+
+const useVerificationToken = `-- name: UseVerificationToken :one
+UPDATE verification_tokens SET used_at = now()
+WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
+RETURNING user_id
+`
+
+type UseVerificationTokenParams struct {
+	TokenHash string
+	Purpose   string
+}
+
+// Returns no row when the token is unknown, used or expired.
+func (q *Queries) UseVerificationToken(ctx context.Context, arg UseVerificationTokenParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, useVerificationToken, arg.TokenHash, arg.Purpose)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
 }

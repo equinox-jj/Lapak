@@ -55,6 +55,17 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 	return user, nil
 }
 
+// VerifyEmail confirms the address of the token's owner.
+func (s *Service) VerifyEmail(ctx context.Context, token string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		userID, err := s.repo.UseToken(ctx, tx, purposeVerifyEmail, hashToken(token))
+		if err != nil {
+			return err
+		}
+		return s.repo.SetEmailVerified(ctx, tx, userID)
+	})
+}
+
 func (in RegisterInput) validate() error {
 	var fields []apperr.Field
 	add := func(name, code, message string) {

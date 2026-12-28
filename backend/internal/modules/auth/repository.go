@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -32,12 +33,59 @@ func (r *Repository) InsertUser(ctx context.Context, tx pgx.Tx, email, passwordH
 	if err != nil {
 		return User{}, fmt.Errorf("insert user: %w", err)
 	}
+	return toUser(row), nil
+}
+
+func toUser(row db.User) User {
 	return User{
 		ID:            row.ID,
 		Email:         row.Email,
 		FullName:      row.FullName,
 		EmailVerified: row.EmailVerifiedAt != nil,
-	}, nil
+	}
+}
+
+// ActiveUser reports false when the user is missing, suspended or deleted.
+func (r *Repository) ActiveUser(ctx context.Context, id uuid.UUID) (User, bool, error) {
+	row, err := r.queries.GetActiveUser(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, false, nil
+	}
+	if err != nil {
+		return User{}, false, fmt.Errorf("get user: %w", err)
+	}
+	return toUser(row), true, nil
+}
+
+func (r *Repository) InsertToken(ctx context.Context, userID uuid.UUID, purpose, hash string, expiresAt time.Time) error {
+	err := r.queries.InsertVerificationToken(ctx, db.InsertVerificationTokenParams{
+		UserID: userID, Purpose: purpose, TokenHash: hash, ExpiresAt: expiresAt,
+	})
+	if err != nil {
+		return fmt.Errorf("insert %s token: %w", purpose, err)
+	}
+	return nil
+}
+
+// UseToken marks a token used and returns its owner, or ErrInvalidToken.
+func (r *Repository) UseToken(ctx context.Context, tx pgx.Tx, purpose, hash string) (uuid.UUID, error) {
+	userID, err := r.queries.WithTx(tx).UseVerificationToken(ctx, db.UseVerificationTokenParams{
+		TokenHash: hash, Purpose: purpose,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.UUID{}, ErrInvalidToken
+	}
+	if err != nil {
+		return uuid.UUID{}, fmt.Errorf("use %s token: %w", purpose, err)
+	}
+	return userID, nil
+}
+
+func (r *Repository) SetEmailVerified(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	if err := r.queries.WithTx(tx).SetEmailVerified(ctx, userID); err != nil {
+		return fmt.Errorf("set email verified: %w", err)
+	}
+	return nil
 }
 
 func (r *Repository) AssignPlatformRole(ctx context.Context, tx pgx.Tx, userID uuid.UUID, code string) error {

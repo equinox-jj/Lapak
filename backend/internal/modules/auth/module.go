@@ -1,6 +1,16 @@
 // Package auth handles accounts and sessions.
 package auth
 
-import "go.uber.org/fx"
+import (
+	"go.uber.org/fx"
 
+	"github.com/equinox-jj/Lapak/backend/internal/platform/outbox"
+)
+
+// Module serves the API.
 var Module = fx.Module("auth", fx.Provide(NewRepository, NewService, NewHandler))
+
+// WorkerModule handles account events in the worker.
+var WorkerModule = fx.Module("auth", fx.Provide(
+	NewRepository, NewNotifier, outbox.AsHandler(newUserRegisteredHandler),
+))

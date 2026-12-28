@@ -50,6 +50,19 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/auth/verify-email:
+    post:
+      operationId: verifyEmail
+      summary: Confirm an email address with the token from the verification email
+      tags: [Authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyEmailRequest" }
+      responses:
+        "204": { description: Email verified }
+        "400": { $ref: "#/components/responses/Problem" }
 components:
   responses:
     Problem:
@@ -77,6 +90,11 @@ components:
         email: { type: string, maxLength: 254, example: budi@example.com }
         password: { type: string, minLength: 10, maxLength: 128 }
         fullName: { type: string, minLength: 1, maxLength: 100, example: Budi Santoso }
+    VerifyEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
     UserResponse:
       type: object
       required: [data]

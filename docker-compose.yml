@@ -19,7 +19,11 @@ services:
 
   worker:
     build: { context: backend, target: worker }
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      SMTP_URL: smtp://mail:1025
+      MAIL_FROM: ${MAIL_FROM}
+      WEB_URL: ${WEB_URL}
     stop_grace_period: 35s
     restart: unless-stopped
     depends_on: *backend-deps
@@ -56,6 +60,10 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  mail: # catches every email; read them at http://localhost:8026
+    image: axllent/mailpit:v1.35.1
+    ports: ["127.0.0.1:1026:1025", "127.0.0.1:8026:8025"]
 
   storage:
     image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
