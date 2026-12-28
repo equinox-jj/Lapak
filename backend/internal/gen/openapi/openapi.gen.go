@@ -64,6 +64,34 @@ type Problem struct {
 	Type     string        `json:"type"`
 }
 
+// RegisterRequest defines model for RegisterRequest.
+type RegisterRequest struct {
+	// Email Example: budi@example.com
+	Email string `json:"email"`
+
+	// FullName Example: Budi Santoso
+	FullName string `json:"fullName"`
+	Password string `json:"password"`
+}
+
+// User defines model for User.
+type User struct {
+	Email         string `json:"email"`
+	EmailVerified bool   `json:"emailVerified"`
+	FullName      string `json:"fullName"`
+
+	// Id UUID
+	Id string `json:"id"`
+}
+
+// UserResponse defines model for UserResponse.
+type UserResponse struct {
+	Data User `json:"data"`
+}
+
+// RegisterJSONRequestBody defines body for Register for application/json ContentType.
+type RegisterJSONRequestBody = RegisterRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetHealth The process is alive
@@ -72,6 +100,9 @@ type ServerInterface interface {
 	// GetReadiness PostgreSQL is migrated and Redis is reachable
 	// (GET /readyz)
 	GetReadiness(c *gin.Context)
+	// Register Create an account with the customer role and queue a verification email
+	// (POST /v1/auth/register)
+	Register(c *gin.Context)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -109,6 +140,19 @@ func (siw *ServerInterfaceWrapper) GetReadiness(c *gin.Context) {
 	siw.Handler.GetReadiness(c)
 }
 
+// Register operation middleware
+func (siw *ServerInterfaceWrapper) Register(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.Register(c)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -138,4 +182,5 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 
 	router.GET(options.BaseURL+"/healthz", wrapper.GetHealth)
 	router.GET(options.BaseURL+"/readyz", wrapper.GetReadiness)
+	router.POST(options.BaseURL+"/v1/auth/register", wrapper.Register)
 }

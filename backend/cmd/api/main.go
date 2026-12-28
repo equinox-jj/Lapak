@@ -8,6 +8,7 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/httpserver"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/observability"
@@ -20,6 +21,7 @@ import (
 type server struct {
 	fx.In
 	*httpserver.Health
+	*auth.Handler
 }
 
 func options() fx.Option {
@@ -30,6 +32,7 @@ func options() fx.Option {
 		postgres.Module,
 		redis.Module,
 		httpserver.Module,
+		auth.Module,
 		fx.Invoke(func(r *gin.Engine, s server) { openapi.RegisterHandlers(r, s) }),
 	)
 }

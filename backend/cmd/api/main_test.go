@@ -28,13 +28,19 @@ func TestAPIStartsWithoutRedisButIsNotReady(t *testing.T) {
 	check("/readyz", 503, `"code":"SERVICE_UNAVAILABLE"`)
 }
 
-func startAPI(t *testing.T) func(path string, status int, body string) {
+// newAPI starts the whole app and fills targets, such as a **gin.Engine.
+func newAPI(t *testing.T, targets ...any) {
 	t.Helper()
 	t.Setenv("HTTP_ADDR", "127.0.0.1:0")
-	var engine *gin.Engine
-	app := fxtest.New(t, options(), fx.Populate(&engine))
+	app := fxtest.New(t, options(), fx.Populate(targets...))
 	app.RequireStart()
 	t.Cleanup(func() { app.RequireStop() })
+}
+
+func startAPI(t *testing.T) func(path string, status int, body string) {
+	t.Helper()
+	var engine *gin.Engine
+	newAPI(t, &engine)
 
 	return func(path string, status int, body string) {
 		t.Helper()
