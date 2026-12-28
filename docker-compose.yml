@@ -10,6 +10,7 @@ services:
     environment:
       <<: *backend-env
       HTTP_ADDR: ":8080"
+      JWT_SECRET: ${JWT_SECRET}
     ports: ["127.0.0.1:8090:8080"]
     stop_grace_period: 35s
     restart: unless-stopped

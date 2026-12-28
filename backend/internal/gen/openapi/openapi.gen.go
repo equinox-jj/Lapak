@@ -42,6 +42,16 @@ type HealthResponse struct {
 	Data Health `json:"data"`
 }
 
+// LoginRequest defines model for LoginRequest.
+type LoginRequest struct {
+	// DeviceName Example: Pixel 9
+	DeviceName *string `json:"deviceName,omitempty"`
+
+	// Email Example: budi@example.com
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
 // Pagination defines model for Pagination.
 type Pagination struct {
 	HasMore bool `json:"hasMore"`
@@ -64,6 +74,11 @@ type Problem struct {
 	Type     string        `json:"type"`
 }
 
+// RefreshRequest defines model for RefreshRequest.
+type RefreshRequest struct {
+	RefreshToken string `json:"refreshToken"`
+}
+
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
 	// Email Example: budi@example.com
@@ -72,6 +87,22 @@ type RegisterRequest struct {
 	// FullName Example: Budi Santoso
 	FullName string `json:"fullName"`
 	Password string `json:"password"`
+}
+
+// Tokens defines model for Tokens.
+type Tokens struct {
+	AccessToken string `json:"accessToken"`
+
+	// ExpiresIn Seconds until the access token expires
+	//
+	// Example: 900
+	ExpiresIn    int    `json:"expiresIn"`
+	RefreshToken string `json:"refreshToken"`
+}
+
+// TokensResponse defines model for TokensResponse.
+type TokensResponse struct {
+	Data Tokens `json:"data"`
 }
 
 // User defines model for User.
@@ -94,6 +125,15 @@ type VerifyEmailRequest struct {
 	Token string `json:"token"`
 }
 
+// TokensIssued defines model for TokensIssued.
+type TokensIssued = TokensResponse
+
+// LoginJSONRequestBody defines body for Login for application/json ContentType.
+type LoginJSONRequestBody = LoginRequest
+
+// RefreshJSONRequestBody defines body for Refresh for application/json ContentType.
+type RefreshJSONRequestBody = RefreshRequest
+
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
 
@@ -108,6 +148,15 @@ type ServerInterface interface {
 	// GetReadiness PostgreSQL is migrated and Redis is reachable
 	// (GET /readyz)
 	GetReadiness(c *gin.Context)
+	// Login Start a session
+	// (POST /v1/auth/login)
+	Login(c *gin.Context)
+	// Logout End the current session
+	// (POST /v1/auth/logout)
+	Logout(c *gin.Context)
+	// Refresh Exchange a refresh token for new tokens. Using a refresh token twice ends the session.
+	// (POST /v1/auth/refresh)
+	Refresh(c *gin.Context)
 	// Register Create an account with the customer role and queue a verification email
 	// (POST /v1/auth/register)
 	Register(c *gin.Context)
@@ -149,6 +198,45 @@ func (siw *ServerInterfaceWrapper) GetReadiness(c *gin.Context) {
 	}
 
 	siw.Handler.GetReadiness(c)
+}
+
+// Login operation middleware
+func (siw *ServerInterfaceWrapper) Login(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.Login(c)
+}
+
+// Logout operation middleware
+func (siw *ServerInterfaceWrapper) Logout(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.Logout(c)
+}
+
+// Refresh operation middleware
+func (siw *ServerInterfaceWrapper) Refresh(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.Refresh(c)
 }
 
 // Register operation middleware
@@ -208,4 +296,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/readyz", wrapper.GetReadiness)
 	router.POST(options.BaseURL+"/v1/auth/register", wrapper.Register)
 	router.POST(options.BaseURL+"/v1/auth/verify-email", wrapper.VerifyEmail)
+	router.POST(options.BaseURL+"/v1/auth/login", wrapper.Login)
+	router.POST(options.BaseURL+"/v1/auth/refresh", wrapper.Refresh)
+	router.POST(options.BaseURL+"/v1/auth/logout", wrapper.Logout)
 }

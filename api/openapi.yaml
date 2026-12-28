@@ -5,12 +5,16 @@ openapi: 3.0.3
 info:
   title: Lapak API
   version: 1.0.0
+# Every operation needs an access token unless it sets `security: []`.
+security:
+  - bearerAuth: []
 paths:
   /healthz:
     get:
       operationId: getHealth
       summary: The process is alive
       tags: [Operations]
+      security: []
       responses:
         "200":
           description: Alive
@@ -22,6 +26,7 @@ paths:
       operationId: getReadiness
       summary: PostgreSQL is migrated and Redis is reachable
       tags: [Operations]
+      security: []
       responses:
         "200":
           description: Ready to serve traffic
@@ -34,6 +39,7 @@ paths:
       operationId: register
       summary: Create an account with the customer role and queue a verification email
       tags: [Authentication]
+      security: []
       requestBody:
         required: true
         content:
@@ -55,6 +61,7 @@ paths:
       operationId: verifyEmail
       summary: Confirm an email address with the token from the verification email
       tags: [Authentication]
+      security: []
       requestBody:
         required: true
         content:
@@ -63,8 +70,57 @@ paths:
       responses:
         "204": { description: Email verified }
         "400": { $ref: "#/components/responses/Problem" }
+  /v1/auth/login:
+    post:
+      operationId: login
+      summary: Start a session
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/TokensIssued" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/auth/refresh:
+    post:
+      operationId: refresh
+      summary: Exchange a refresh token for new tokens. Using a refresh token twice ends the session.
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/TokensIssued" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      summary: End the current session
+      tags: [Authentication]
+      responses:
+        "204": { description: Session ended }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
 components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   responses:
+    TokensIssued:
+      description: A new access token and refresh token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/TokensResponse" }
     Problem:
       description: Error in RFC 9457 problem details format
       content:
@@ -95,6 +151,30 @@ components:
       required: [token]
       properties:
         token: { type: string }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, example: budi@example.com }
+        password: { type: string }
+        deviceName: { type: string, maxLength: 100, example: Pixel 9 }
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    TokensResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Tokens" }
+    Tokens:
+      type: object
+      required: [accessToken, refreshToken, expiresIn]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: integer, description: Seconds until the access token expires, example: 900 }
     UserResponse:
       type: object
       required: [data]

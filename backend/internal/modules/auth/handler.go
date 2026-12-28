@@ -2,6 +2,7 @@ package auth
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -48,4 +49,64 @@ func (h *Handler) VerifyEmail(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) Login(c *gin.Context) {
+	var req openapi.LoginRequest
+	if err := httpx.Decode(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	in := LoginInput{Email: req.Email, Password: req.Password}
+	if req.DeviceName != nil {
+		in.DeviceName = *req.DeviceName
+	}
+	tokens, err := h.service.Login(c.Request.Context(), in)
+	writeTokens(c, tokens, err)
+}
+
+func (h *Handler) Refresh(c *gin.Context) {
+	var req openapi.RefreshRequest
+	if err := httpx.Decode(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	tokens, err := h.service.Refresh(c.Request.Context(), req.RefreshToken)
+	writeTokens(c, tokens, err)
+}
+
+func writeTokens(c *gin.Context, t Tokens, err error) {
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	httpx.JSON(c.Writer, http.StatusOK, openapi.TokensResponse{Data: openapi.Tokens{
+		AccessToken:  t.Access,
+		RefreshToken: t.Refresh,
+		ExpiresIn:    int(t.ExpiresIn.Seconds()),
+	}})
+}
+
+func (h *Handler) Logout(c *gin.Context) {
+	if err := h.service.Logout(c.Request.Context(), httpx.CurrentIdentity(c).SessionID); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// Authenticate is middleware that needs a valid access token.
+func (h *Handler) Authenticate(c *gin.Context) {
+	scheme, token, _ := strings.Cut(c.GetHeader("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		httpx.Fail(c, ErrUnauthorized)
+		return
+	}
+	session, err := h.service.Authenticate(c.Request.Context(), token)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.SetIdentity(c, httpx.Identity{UserID: session.UserID, SessionID: session.ID})
 }

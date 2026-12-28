@@ -21,12 +21,16 @@ const (
 )
 
 type Service struct {
-	pool *pgxpool.Pool
-	repo *Repository
+	pool   *pgxpool.Pool
+	repo   *Repository
+	signer *signer
+	// dummyHash is checked when there is no account, so that login takes the
+	// same time and does not reveal which emails exist.
+	dummyHash string
 }
 
-func NewService(pool *pgxpool.Pool, repo *Repository) *Service {
-	return &Service{pool: pool, repo: repo}
+func NewService(pool *pgxpool.Pool, repo *Repository, s *signer) *Service {
+	return &Service{pool: pool, repo: repo, signer: s, dummyHash: hashPassword("")}
 }
 
 // Register creates a customer and queues their verification email.
@@ -72,12 +76,12 @@ func (in RegisterInput) validate() error {
 		fields = append(fields, apperr.Field{Name: name, Code: code, Message: message})
 	}
 
-	switch addr, err := mail.ParseAddress(in.Email); {
+	switch {
 	case in.Email == "":
 		add("email", "REQUIRED", "Enter your email address.")
 	case len(in.Email) > maxEmailLen:
 		add("email", "TOO_LONG", "Must be at most 254 characters.")
-	case err != nil || addr.Address != in.Email: // refuses "Name <a@b.c>"
+	case !isEmail(in.Email):
 		add("email", "INVALID_FORMAT", "Must be a valid email address.")
 	}
 
@@ -103,4 +107,9 @@ func (in RegisterInput) validate() error {
 		return apperr.Validation(fields...)
 	}
 	return nil
+}
+
+func isEmail(s string) bool {
+	addr, err := mail.ParseAddress(s)
+	return err == nil && addr.Address == s // refuses "Name <a@b.c>"
 }

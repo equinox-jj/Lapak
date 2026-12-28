@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
@@ -9,10 +11,21 @@ import (
 var (
 	ErrEmailTaken   = apperr.New("EMAIL_TAKEN", "An account with this email already exists.")
 	ErrInvalidToken = apperr.New("INVALID_TOKEN", "This link is not valid any more.")
+	// ErrInvalidCredentials does not say which part was wrong.
+	ErrInvalidCredentials = apperr.New("INVALID_CREDENTIALS", "The email or password is wrong.")
+	ErrAccountSuspended   = apperr.New("ACCOUNT_SUSPENDED", "This account is suspended.")
+	ErrUnauthorized       = apperr.New("UNAUTHORIZED", "Log in to continue.")
+	ErrTokenReused        = apperr.New("TOKEN_REUSED", "This session has ended. Log in again.")
 )
 
 // purposeVerifyEmail is a value of verification_tokens.purpose.
 const purposeVerifyEmail = "verify_email"
+
+// Values of users.status.
+const (
+	statusActive    = "active"
+	statusSuspended = "suspended"
+)
 
 type User struct {
 	ID            uuid.UUID
@@ -25,6 +38,44 @@ type RegisterInput struct {
 	Email    string
 	Password string
 	FullName string
+}
+
+type LoginInput struct {
+	Email      string
+	Password   string
+	DeviceName string
+}
+
+// Credentials are what login checks.
+type Credentials struct {
+	UserID       uuid.UUID
+	Status       string
+	PasswordHash string // empty for Google-only accounts
+}
+
+type Session struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	UserStatus string
+	SecretHash string
+	Active     bool // neither expired nor revoked
+}
+
+// check refuses sessions that may not be used.
+func (s Session) check() error {
+	switch {
+	case s.UserStatus == statusSuspended:
+		return ErrAccountSuspended
+	case s.UserStatus != statusActive || !s.Active:
+		return ErrUnauthorized
+	}
+	return nil
+}
+
+type Tokens struct {
+	Access    string
+	Refresh   string
+	ExpiresIn time.Duration
 }
 
 // TopicUserRegistered asks the worker to send a verification email. The worker

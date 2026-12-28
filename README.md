@@ -46,4 +46,6 @@ make down
 2. Create `backend/internal/modules/<module>/` as described in `docs/backend/07-architecture.md`, section 4.2.
 3. Embed the module's `*Handler` in `server` in `backend/cmd/api/main.go` and add its `Module`. The build fails until
    every operation in the contract is implemented, so modules do not register routes themselves.
+   Routes need an access token by default. For a public one, set `security: []` in the contract and add it to
+   `publicRoutes` in the same file.
 4. Return `apperr` errors from services. `httpx.Fail` turns the code into a status; add new codes to its table.
