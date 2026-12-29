@@ -715,6 +715,53 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/checkouts:
+    post:
+      operationId: createCheckout
+      summary: Order everything in the cart
+      description: >-
+        Adds one order per store and holds the stock for 15 minutes. All of it happens or nothing. The
+        cart keeps its items.
+      tags: [Checkout]
+      x-permission: order:create
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckoutRequest" }
+      responses:
+        "201":
+          description: Checkout created
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckoutResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/checkouts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getCheckout
+      summary: One of the user's checkouts with its orders
+      tags: [Checkout]
+      x-permission: order:read_own
+      responses:
+        "200":
+          description: The checkout
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckoutResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/categories:
     get:
       operationId: listCategories
@@ -1149,6 +1196,15 @@ components:
       description: >-
         Names the cart of a guest: a random token that the client makes, of 32 to 128 letters, digits,
         - or _. Required without an access token, and ignored with one.
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >-
+        A UUID that the client makes for each attempt and sends again when it retries. For 24 hours,
+        the same key and body give the first response again. The same key with another request fails
+        with IDEMPOTENCY_MISMATCH. A request that failed can be corrected and sent with the same key.
       schema: { type: string }
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1776,6 +1832,42 @@ components:
       properties:
         storeId: { type: string, description: UUID of a store in the cart }
         service: { $ref: "#/components/schemas/ShippingService" }
+    CheckoutStatus:
+      type: string
+      enum: [draft, pending, paid, expired, cancelled]
+    OrderStatus:
+      type: string
+      enum: [awaiting_payment, paid, processing, shipped, delivered, completed, cancelled]
+    CheckoutResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Checkout" }
+    Checkout:
+      type: object
+      required: [id, status, total, expiresAt, orders]
+      properties:
+        id: { type: string, description: UUID }
+        status: { $ref: "#/components/schemas/CheckoutStatus" }
+        total: { $ref: "#/components/schemas/Money" }
+        expiresAt: { type: string, format: date-time, description: Until when it can be paid }
+        orders:
+          type: array
+          description: One per store, by store name
+          items: { $ref: "#/components/schemas/CheckoutOrder" }
+    CheckoutOrder:
+      type: object
+      required: [id, orderNumber, status, store, shippingService, subtotal, shippingFee, discount, total]
+      properties:
+        id: { type: string, description: UUID }
+        orderNumber: { type: string, example: ORD-20261227-0001 }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        store: { $ref: "#/components/schemas/ProductStore" }
+        shippingService: { $ref: "#/components/schemas/ShippingService" }
+        subtotal: { $ref: "#/components/schemas/Money" }
+        shippingFee: { $ref: "#/components/schemas/Money" }
+        discount: { $ref: "#/components/schemas/Money" }
+        total: { $ref: "#/components/schemas/Money" }
     CheckoutPreviewResponse:
       type: object
       required: [data]

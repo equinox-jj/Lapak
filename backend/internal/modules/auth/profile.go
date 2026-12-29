@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
@@ -18,6 +19,12 @@ func (s *Service) Profile(ctx context.Context, userID uuid.UUID) (Profile, error
 // EmailVerified reports false for users who are no longer active too.
 func (s *Service) EmailVerified(ctx context.Context, userID uuid.UUID) (bool, error) {
 	user, found, err := s.repo.ActiveUser(ctx, userID)
+	return found && user.EmailVerified, err
+}
+
+// EmailVerifiedTx is EmailVerified for callers that are in a transaction.
+func (s *Service) EmailVerifiedTx(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (bool, error) {
+	user, found, err := s.repo.ActiveUserTx(ctx, tx, userID)
 	return found && user.EmailVerified, err
 }
 

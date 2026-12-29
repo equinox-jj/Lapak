@@ -12,13 +12,14 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/cart"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
 type (
 	// Accounts is the part of the auth module that checkout needs.
 	Accounts interface {
-		EmailVerified(ctx context.Context, userID uuid.UUID) (bool, error)
+		EmailVerifiedTx(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (bool, error)
 		Address(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID) (auth.Address, error)
 	}
 
@@ -27,45 +28,31 @@ type (
 		UserCart(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (cart.Cart, error)
 	}
 
+	// Stock is the part of the inventory module that checkout needs.
+	Stock interface {
+		Reserve(ctx context.Context, tx pgx.Tx, items []inventory.Item) error
+	}
+
 	Service struct {
 		pool     *pgxpool.Pool
+		repo     *Repository
 		accounts Accounts
 		carts    Carts
+		stock    Stock
 	}
 )
 
-func NewService(pool *pgxpool.Pool, accounts Accounts, carts Carts) *Service {
-	return &Service{pool: pool, accounts: accounts, carts: carts}
+func NewService(pool *pgxpool.Pool, repo *Repository, accounts Accounts, carts Carts, stock Stock) *Service {
+	return &Service{pool: pool, repo: repo, accounts: accounts, carts: carts, stock: stock}
 }
 
 // Preview returns what a checkout of the user's cart would cost. It fails when
 // that checkout would, and changes nothing.
 func (s *Service) Preview(ctx context.Context, userID uuid.UUID, in Input) (Quote, error) {
-	verified, err := s.accounts.EmailVerified(ctx, userID)
-	if err != nil {
-		return Quote{}, err
-	}
-
-	if !verified {
-		return Quote{}, ErrEmailNotVerified
-	}
-
-	if err := in.check(); err != nil {
-		return Quote{}, err
-	}
-
 	var quote Quote
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := s.accounts.Address(ctx, tx, userID, in.AddressID); err != nil {
-			return err
-		}
-
-		contents, err := s.carts.UserCart(ctx, tx, userID)
-		if err != nil {
-			return err
-		}
-
-		quote, err = quoteCart(contents, in)
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		quote, _, err = s.quote(ctx, tx, userID, in)
 		return err
 	})
 	if err != nil {
@@ -73,6 +60,79 @@ func (s *Service) Preview(ctx context.Context, userID uuid.UUID, in Input) (Quot
 	}
 
 	return quote, nil
+}
+
+// Create reserves the items in the user's cart and adds one order per store. The
+// cart stays as it is, so that the user can order again when the checkout
+// expires.
+func (s *Service) Create(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in Input) (Checkout, error) {
+	quote, address, err := s.quote(ctx, tx, userID, in)
+	if err != nil {
+		return Checkout{}, err
+	}
+
+	var items []inventory.Item
+	for _, store := range quote.Stores {
+		for _, item := range store.Items {
+			items = append(items, inventory.Item{VariantID: item.VariantID, Quantity: item.Quantity})
+		}
+	}
+
+	// The quote did not lock the stock, so this can still find too little.
+	if err := s.stock.Reserve(ctx, tx, items); err != nil {
+		return Checkout{}, err
+	}
+
+	id, err := s.repo.Insert(ctx, tx, userID, address, quote)
+	if err != nil {
+		return Checkout{}, err
+	}
+
+	return s.repo.Checkout(ctx, tx, userID, id)
+}
+
+// Checkout returns one of the user's checkouts.
+func (s *Service) Checkout(ctx context.Context, userID, id uuid.UUID) (Checkout, error) {
+	var found Checkout
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		found, err = s.repo.Checkout(ctx, tx, userID, id)
+		return err
+	})
+	if err != nil {
+		return Checkout{}, err
+	}
+
+	return found, nil
+}
+
+// quote checks everything that a checkout needs, and returns the address too.
+func (s *Service) quote(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in Input) (Quote, auth.Address, error) {
+	verified, err := s.accounts.EmailVerifiedTx(ctx, tx, userID)
+	if err != nil {
+		return Quote{}, auth.Address{}, err
+	}
+
+	if !verified {
+		return Quote{}, auth.Address{}, ErrEmailNotVerified
+	}
+
+	if err := in.check(); err != nil {
+		return Quote{}, auth.Address{}, err
+	}
+
+	address, err := s.accounts.Address(ctx, tx, userID, in.AddressID)
+	if err != nil {
+		return Quote{}, auth.Address{}, err
+	}
+
+	contents, err := s.carts.UserCart(ctx, tx, userID)
+	if err != nil {
+		return Quote{}, auth.Address{}, err
+	}
+
+	quote, err := quoteCart(contents, in)
+	return quote, address, err
 }
 
 // check finds what is wrong without looking at the cart.

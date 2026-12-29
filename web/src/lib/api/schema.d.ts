@@ -600,6 +600,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/checkouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Order everything in the cart
+         * @description Adds one order per store and holds the stock for 15 minutes. All of it happens or nothing. The cart keeps its items.
+         */
+        post: operations["createCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/checkouts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** One of the user's checkouts with its orders */
+        get: operations["getCheckout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/categories": {
         parameters: {
             query?: never;
@@ -1462,6 +1501,39 @@ export interface components {
             storeId: string;
             service: components["schemas"]["ShippingService"];
         };
+        /** @enum {string} */
+        CheckoutStatus: "draft" | "pending" | "paid" | "expired" | "cancelled";
+        /** @enum {string} */
+        OrderStatus: "awaiting_payment" | "paid" | "processing" | "shipped" | "delivered" | "completed" | "cancelled";
+        CheckoutResponse: {
+            data: components["schemas"]["Checkout"];
+        };
+        Checkout: {
+            /** @description UUID */
+            id: string;
+            status: components["schemas"]["CheckoutStatus"];
+            total: components["schemas"]["Money"];
+            /**
+             * Format: date-time
+             * @description Until when it can be paid
+             */
+            expiresAt: string;
+            /** @description One per store, by store name */
+            orders: components["schemas"]["CheckoutOrder"][];
+        };
+        CheckoutOrder: {
+            /** @description UUID */
+            id: string;
+            /** @example ORD-20261227-0001 */
+            orderNumber: string;
+            status: components["schemas"]["OrderStatus"];
+            store: components["schemas"]["ProductStore"];
+            shippingService: components["schemas"]["ShippingService"];
+            subtotal: components["schemas"]["Money"];
+            shippingFee: components["schemas"]["Money"];
+            discount: components["schemas"]["Money"];
+            total: components["schemas"]["Money"];
+        };
         CheckoutPreviewResponse: {
             data: components["schemas"]["CheckoutPreview"];
         };
@@ -1702,6 +1774,8 @@ export interface components {
     parameters: {
         /** @description Names the cart of a guest: a random token that the client makes, of 32 to 128 letters, digits, - or _. Required without an access token, and ignored with one. */
         GuestToken: string;
+        /** @description A UUID that the client makes for each attempt and sends again when it retries. For 24 hours, the same key and body give the first response again. The same key with another request fails with IDEMPOTENCY_MISMATCH. A request that failed can be corrected and sent with the same key. */
+        IdempotencyKey: string;
     };
     requestBodies: never;
     headers: never;
@@ -2668,6 +2742,65 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+        };
+    };
+    createCheckout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID that the client makes for each attempt and sends again when it retries. For 24 hours, the same key and body give the first response again. The same key with another request fails with IDEMPOTENCY_MISMATCH. A request that failed can be corrected and sent with the same key. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Checkout created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checkout */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     listCategories: {

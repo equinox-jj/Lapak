@@ -49,7 +49,16 @@ func (c *client) post(operation, accessToken, body string) *httptest.ResponseRec
 }
 
 func (c *client) send(method, path, accessToken, body string) *httptest.ResponseRecorder {
+	return c.sendKeyed(method, path, accessToken, body, "")
+}
+
+// sendKeyed adds an Idempotency-Key, unless it is empty.
+func (c *client) sendKeyed(method, path, accessToken, body, key string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
+
 	req.RemoteAddr = c.ip + ":1234"
 	if accessToken != "" {
 		req.Header.Set("Authorization", "Bearer "+accessToken)

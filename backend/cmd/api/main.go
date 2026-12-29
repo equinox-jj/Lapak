@@ -20,6 +20,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/store"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/httpserver"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/idempotency"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/observability"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/postgres"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/ratelimit"
@@ -86,6 +87,8 @@ var (
 	// routePermissions are needed besides an access token. Keep them in step with
 	// `x-permission` in openapi.yaml, which the generator ignores.
 	routePermissions = map[string]string{
+		"POST /v1/checkouts":                                   "order:create",
+		"GET /v1/checkouts/:id":                                "order:read_own",
 		"POST /v1/checkouts/preview":                           "order:create",
 		"GET /v1/admin/permissions":                            "role:manage",
 		"GET /v1/admin/roles":                                  "role:manage",
@@ -142,6 +145,7 @@ func options() fx.Option {
 		redis.Module,
 		storage.Module,
 		ratelimit.Module,
+		idempotency.Module,
 		httpserver.Module,
 		auth.Module,
 		access.Module,
@@ -159,6 +163,7 @@ func options() fx.Option {
 			func(s *inventory.Service) catalog.Stock { return s },
 			func(s *auth.Service) checkout.Accounts { return s },
 			func(s *cart.Service) checkout.Carts { return s },
+			func(s *inventory.Service) checkout.Stock { return s },
 		),
 		fx.Invoke(func(r *gin.Engine, s server) {
 			openapi.RegisterHandlersWithOptions(r, s, openapi.GinServerOptions{
