@@ -13,6 +13,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/access"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/admin"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/cart"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/catalog"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/store"
@@ -33,6 +34,7 @@ type (
 	StoreHandler     = store.Handler
 	CatalogHandler   = catalog.Handler
 	InventoryHandler = inventory.Handler
+	CartHandler      = cart.Handler
 
 	// server is every endpoint in the contract. Embed each module's *Handler
 	// here; the build fails while an operation in openapi.yaml has no
@@ -46,6 +48,7 @@ type (
 		*StoreHandler
 		*CatalogHandler
 		*InventoryHandler
+		*CartHandler
 	}
 )
 
@@ -67,6 +70,14 @@ var (
 		"GET /v1/products/suggest":       true,
 		"GET /v1/products/:slug":         true,
 		"GET /v1/products/:slug/similar": true,
+	}
+
+	// guestRoutes also work without an access token, but refuse a bad one. Keep it in
+	// step with `security: [{}, { bearerAuth: [] }]` in openapi.yaml.
+	guestRoutes = map[string]bool{
+		"GET /v1/cart":                     true,
+		"PUT /v1/cart/items/:variantId":    true,
+		"DELETE /v1/cart/items/:variantId": true,
 	}
 
 	// routePermissions are needed besides an access token. Keep them in step with
@@ -104,7 +115,7 @@ var (
 // guard refuses requests without the access their route needs.
 func (s server) guard(c *gin.Context) {
 	route := c.Request.Method + " " + c.FullPath()
-	if publicRoutes[route] {
+	if publicRoutes[route] || guestRoutes[route] && c.GetHeader("Authorization") == "" {
 		return
 	}
 
@@ -134,6 +145,7 @@ func options() fx.Option {
 		store.Module,
 		inventory.Module,
 		catalog.Module,
+		cart.Module,
 		fx.Provide(
 			func(s *auth.Service) access.Accounts { return s },
 			func(s *auth.Service) store.Accounts { return s },

@@ -260,6 +260,54 @@ type BlockProductRequest struct {
 	Reason string `json:"reason"`
 }
 
+// Cart defines model for Cart.
+type Cart struct {
+	// ItemCount The quantities of all items together
+	ItemCount int `json:"itemCount"`
+
+	// Stores The items of each store, by store name
+	Stores   []CartStore `json:"stores"`
+	Subtotal Money       `json:"subtotal"`
+}
+
+// CartItem defines model for CartItem.
+type CartItem struct {
+	Attributes map[string]string `json:"attributes"`
+
+	// Available How many can be bought now. May be less than quantity.
+	Available int `json:"available"`
+
+	// ImageUrl Omitted when there is none
+	ImageUrl *string `json:"imageUrl,omitempty"`
+
+	// IsSold False when the item is no longer sold
+	IsSold bool  `json:"isSold"`
+	Price  Money `json:"price"`
+
+	// ProductId UUID
+	ProductId   string `json:"productId"`
+	ProductName string `json:"productName"`
+	ProductSlug string `json:"productSlug"`
+	Quantity    int    `json:"quantity"`
+	Sku         string `json:"sku"`
+	Total       Money  `json:"total"`
+
+	// VariantId UUID
+	VariantId string `json:"variantId"`
+}
+
+// CartResponse defines model for CartResponse.
+type CartResponse struct {
+	Data Cart `json:"data"`
+}
+
+// CartStore The subtotal leaves out items that are no longer sold.
+type CartStore struct {
+	Items    []CartItem   `json:"items"`
+	Store    ProductStore `json:"store"`
+	Subtotal Money        `json:"subtotal"`
+}
+
 // Category defines model for Category.
 type Category struct {
 	// Id UUID
@@ -436,6 +484,11 @@ type LoginRequest struct {
 	// Email Example: budi@example.com
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+// MergeCartRequest defines model for MergeCartRequest.
+type MergeCartRequest struct {
+	GuestToken string `json:"guestToken"`
 }
 
 // Money defines model for Money.
@@ -704,6 +757,11 @@ type Session struct {
 // SessionsResponse defines model for SessionsResponse.
 type SessionsResponse struct {
 	Data []Session `json:"data"`
+}
+
+// SetCartItemRequest defines model for SetCartItemRequest.
+type SetCartItemRequest struct {
+	Quantity int `json:"quantity"`
 }
 
 // SetProductImagesRequest defines model for SetProductImagesRequest.
@@ -997,6 +1055,9 @@ type VerifyEmailRequest struct {
 	Token string `json:"token"`
 }
 
+// GuestToken defines model for GuestToken.
+type GuestToken = string
+
 // Me defines model for Me.
 type Me = ProfileResponse
 
@@ -1037,6 +1098,24 @@ type ListStoresParams struct {
 
 	// Cursor nextCursor of the previous page
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// GetCartParams defines parameters for GetCart.
+type GetCartParams struct {
+	// XGuestToken Names the cart of a guest: a random token that the client makes, of 32 to 128 letters, digits, - or _. Required without an access token, and ignored with one.
+	XGuestToken *GuestToken `json:"X-Guest-Token,omitempty"`
+}
+
+// RemoveCartItemParams defines parameters for RemoveCartItem.
+type RemoveCartItemParams struct {
+	// XGuestToken Names the cart of a guest: a random token that the client makes, of 32 to 128 letters, digits, - or _. Required without an access token, and ignored with one.
+	XGuestToken *GuestToken `json:"X-Guest-Token,omitempty"`
+}
+
+// SetCartItemParams defines parameters for SetCartItem.
+type SetCartItemParams struct {
+	// XGuestToken Names the cart of a guest: a random token that the client makes, of 32 to 128 letters, digits, - or _. Required without an access token, and ignored with one.
+	XGuestToken *GuestToken `json:"X-Guest-Token,omitempty"`
 }
 
 // ListProductsParams defines parameters for ListProducts.
@@ -1122,6 +1201,12 @@ type ResetPasswordJSONRequestBody = ResetPasswordRequest
 
 // VerifyEmailJSONRequestBody defines body for VerifyEmail for application/json ContentType.
 type VerifyEmailJSONRequestBody = VerifyEmailRequest
+
+// SetCartItemJSONRequestBody defines body for SetCartItem for application/json ContentType.
+type SetCartItemJSONRequestBody = SetCartItemRequest
+
+// MergeCartJSONRequestBody defines body for MergeCart for application/json ContentType.
+type MergeCartJSONRequestBody = MergeCartRequest
 
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
@@ -1239,6 +1324,18 @@ type ServerInterface interface {
 	// VerifyEmail Confirm an email address with the token from the verification email
 	// (POST /v1/auth/verify-email)
 	VerifyEmail(c *gin.Context)
+	// GetCart The cart with current prices and stock. Empty when there is none.
+	// (GET /v1/cart)
+	GetCart(c *gin.Context, params GetCartParams)
+	// RemoveCartItem Remove a variant. Does nothing when the cart does not have it.
+	// (DELETE /v1/cart/items/{variantId})
+	RemoveCartItem(c *gin.Context, variantId string, params RemoveCartItemParams)
+	// SetCartItem Add a variant or change its quantity
+	// (PUT /v1/cart/items/{variantId})
+	SetCartItem(c *gin.Context, variantId string, params SetCartItemParams)
+	// MergeCart Move a guest's cart into the user's cart after login
+	// (POST /v1/cart/merge)
+	MergeCart(c *gin.Context)
 	// ListCategories Every category as a tree, by name
 	// (GET /v1/categories)
 	ListCategories(c *gin.Context)
@@ -1911,6 +2008,157 @@ func (siw *ServerInterfaceWrapper) VerifyEmail(c *gin.Context) {
 	}
 
 	siw.Handler.VerifyEmail(c)
+}
+
+// GetCart operation middleware
+func (siw *ServerInterfaceWrapper) GetCart(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCartParams
+
+	headers := c.Request.Header
+
+	// ------------- Optional header parameter "X-Guest-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Guest-Token")]; found {
+		var XGuestToken GuestToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandler(c, fmt.Errorf("Expected one value for X-Guest-Token, got %d", n), http.StatusBadRequest)
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Guest-Token", valueList[0], &XGuestToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter X-Guest-Token: %w", err), http.StatusBadRequest)
+			return
+		}
+
+		params.XGuestToken = &XGuestToken
+
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetCart(c, params)
+}
+
+// RemoveCartItem operation middleware
+func (siw *ServerInterfaceWrapper) RemoveCartItem(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "variantId" -------------
+	var variantId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "variantId", c.Param("variantId"), &variantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter variantId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveCartItemParams
+
+	headers := c.Request.Header
+
+	// ------------- Optional header parameter "X-Guest-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Guest-Token")]; found {
+		var XGuestToken GuestToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandler(c, fmt.Errorf("Expected one value for X-Guest-Token, got %d", n), http.StatusBadRequest)
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Guest-Token", valueList[0], &XGuestToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter X-Guest-Token: %w", err), http.StatusBadRequest)
+			return
+		}
+
+		params.XGuestToken = &XGuestToken
+
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RemoveCartItem(c, variantId, params)
+}
+
+// SetCartItem operation middleware
+func (siw *ServerInterfaceWrapper) SetCartItem(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "variantId" -------------
+	var variantId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "variantId", c.Param("variantId"), &variantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter variantId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetCartItemParams
+
+	headers := c.Request.Header
+
+	// ------------- Optional header parameter "X-Guest-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Guest-Token")]; found {
+		var XGuestToken GuestToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandler(c, fmt.Errorf("Expected one value for X-Guest-Token, got %d", n), http.StatusBadRequest)
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Guest-Token", valueList[0], &XGuestToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter X-Guest-Token: %w", err), http.StatusBadRequest)
+			return
+		}
+
+		params.XGuestToken = &XGuestToken
+
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SetCartItem(c, variantId, params)
+}
+
+// MergeCart operation middleware
+func (siw *ServerInterfaceWrapper) MergeCart(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.MergeCart(c)
 }
 
 // ListCategories operation middleware
@@ -2709,6 +2957,10 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/v1/stores/:storeId/variants/:id", wrapper.UpdateVariant)
 	router.GET(options.BaseURL+"/v1/stores/:storeId/inventory", wrapper.ListStock)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/inventory/:variantId/adjust", wrapper.AdjustStock)
+	router.GET(options.BaseURL+"/v1/cart", wrapper.GetCart)
+	router.DELETE(options.BaseURL+"/v1/cart/items/:variantId", wrapper.RemoveCartItem)
+	router.PUT(options.BaseURL+"/v1/cart/items/:variantId", wrapper.SetCartItem)
+	router.POST(options.BaseURL+"/v1/cart/merge", wrapper.MergeCart)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/products", wrapper.ListProducts)
 	router.GET(options.BaseURL+"/v1/products/suggest", wrapper.SuggestProducts)

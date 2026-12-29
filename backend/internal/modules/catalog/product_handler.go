@@ -9,6 +9,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
+	"github.com/equinox-jj/Lapak/backend/internal/money"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
@@ -274,7 +275,7 @@ func variantBody(v Variant) openapi.StoreVariant {
 		Id:                v.ID.String(),
 		Sku:               v.SKU,
 		Attributes:        v.Attributes,
-		Price:             moneyBody(v.Price),
+		Price:             money.Body(v.Price),
 		WeightGrams:       v.WeightGrams,
 		IsActive:          v.IsActive,
 		LowStockThreshold: v.LowStockThreshold,

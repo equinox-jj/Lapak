@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -10,6 +9,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
+	"github.com/equinox-jj/Lapak/backend/internal/money"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
@@ -86,7 +86,7 @@ func (h *Handler) GetProduct(c *gin.Context, slug string) {
 			Id:         v.ID.String(),
 			Sku:        v.SKU,
 			Attributes: v.Attributes,
-			Price:      moneyBody(v.Price),
+			Price:      money.Body(v.Price),
 			Available:  v.Available,
 		}
 	}
@@ -111,7 +111,7 @@ func (h *Handler) listingBodies(listings []Listing) []openapi.ProductSummary {
 			Id:       l.ID.String(),
 			Name:     l.Name,
 			Slug:     l.Slug,
-			Price:    moneyBody(l.Price),
+			Price:    money.Body(l.Price),
 			ImageUrl: h.files.PublicURL(l.ImageKey),
 			Store:    storeRefBody(l.Store),
 			SoldOut:  !l.InStock,
@@ -136,8 +136,4 @@ func (h *Handler) imageBodies(images []Image) []openapi.ProductImage {
 
 func storeRefBody(s StoreRef) openapi.ProductStore {
 	return openapi.ProductStore{Id: s.ID.String(), Name: s.Name, Slug: s.Slug}
-}
-
-func moneyBody(rupiah int64) openapi.Money {
-	return openapi.Money{Amount: strconv.FormatInt(rupiah, 10), Currency: currency}
 }

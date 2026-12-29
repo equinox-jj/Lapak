@@ -3,6 +3,7 @@ package main
 import (
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,7 +17,7 @@ func TestRoutesMatchContract(t *testing.T) {
 	}
 
 	type operation struct {
-		Security   *[]any
+		Security   *[]map[string]any
 		Permission string `yaml:"x-permission"`
 	}
 
@@ -36,7 +37,7 @@ func TestRoutesMatchContract(t *testing.T) {
 		"POST /v1/stores/:storeId/resubmit": true,
 	}
 
-	public, permissions := map[string]bool{}, map[string]string{}
+	public, guest, permissions := map[string]bool{}, map[string]bool{}, map[string]string{}
 	for path, item := range spec.Paths {
 		for method, op := range map[string]*operation{
 			"GET":    item.Get,
@@ -50,8 +51,13 @@ func TestRoutesMatchContract(t *testing.T) {
 			}
 
 			route := method + " " + strings.NewReplacer("{", ":", "}", "").Replace(path) // as Gin writes it
-			if op.Security != nil && len(*op.Security) == 0 {
-				public[route] = true
+			if op.Security != nil {
+				// An empty item means that no access token is needed.
+				if len(*op.Security) == 0 {
+					public[route] = true
+				} else if slices.ContainsFunc(*op.Security, func(s map[string]any) bool { return len(s) == 0 }) {
+					guest[route] = true
+				}
 			}
 
 			if op.Permission != "" {
@@ -65,6 +71,10 @@ func TestRoutesMatchContract(t *testing.T) {
 
 	if !maps.Equal(publicRoutes, public) {
 		t.Errorf("publicRoutes is %v, the contract has %v", publicRoutes, public)
+	}
+
+	if !maps.Equal(guestRoutes, guest) {
+		t.Errorf("guestRoutes is %v, the contract has %v", guestRoutes, guest)
 	}
 
 	if !maps.Equal(routePermissions, permissions) {

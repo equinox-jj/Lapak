@@ -5,7 +5,9 @@ openapi: 3.0.3
 info:
   title: Lapak API
   version: 1.0.0
-# Every operation needs an access token unless it sets `security: []`.
+# Every operation needs an access token unless it sets `security: []`. With
+# `security: [{}, { bearerAuth: [] }]` guests can use it too, but an access token
+# that is sent must be valid.
 # `x-permission` names the permission it also needs. Under /stores/{storeId} the
 # user must have it for that store; elsewhere only platform roles count.
 security:
@@ -604,6 +606,89 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/cart:
+    get:
+      operationId: getCart
+      summary: The cart with current prices and stock. Empty when there is none.
+      tags: [Cart]
+      security: [{}, { bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/GuestToken" }
+      responses:
+        "200":
+          description: The cart
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CartResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/cart/items/{variantId}:
+    parameters:
+      - { name: variantId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setCartItem
+      summary: Add a variant or change its quantity
+      description: >-
+        Does not reserve stock. Fails with INSUFFICIENT_STOCK when fewer are available, and with
+        ITEM_UNAVAILABLE when the variant is not sold or is from the user's own store.
+      tags: [Cart]
+      security: [{}, { bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/GuestToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetCartItemRequest" }
+      responses:
+        "200":
+          description: The cart
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CartResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: removeCartItem
+      summary: Remove a variant. Does nothing when the cart does not have it.
+      tags: [Cart]
+      security: [{}, { bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/GuestToken" }
+      responses:
+        "200":
+          description: The cart
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CartResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/cart/merge:
+    post:
+      operationId: mergeCart
+      summary: Move a guest's cart into the user's cart after login
+      description: >-
+        Adds the quantities, up to the available stock. Leaves out items that the user cannot buy,
+        and deletes the guest's cart, so repeating it changes nothing.
+      tags: [Cart]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MergeCartRequest" }
+      responses:
+        "200":
+          description: The cart
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CartResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/categories:
     get:
       operationId: listCategories
@@ -1031,6 +1116,14 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
 components:
+  parameters:
+    GuestToken:
+      name: X-Guest-Token
+      in: header
+      description: >-
+        Names the cart of a guest: a random token that the client makes, of 32 to 128 letters, digits,
+        - or _. Required without an access token, and ignored with one.
+      schema: { type: string }
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   responses:
@@ -1573,6 +1666,70 @@ components:
         reserved: { type: integer, description: Held for orders that are not paid yet }
         available: { type: integer, description: onHand less reserved }
         lowStockThreshold: { type: integer }
+    SetCartItemRequest:
+      type: object
+      required: [quantity]
+      properties:
+        quantity: { type: integer, minimum: 1, maximum: 1000 }
+    MergeCartRequest:
+      type: object
+      required: [guestToken]
+      properties:
+        guestToken: { type: string, minLength: 32, maxLength: 128 }
+    CartResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Cart" }
+    Cart:
+      type: object
+      required: [stores, itemCount, subtotal]
+      properties:
+        stores:
+          type: array
+          description: The items of each store, by store name
+          items: { $ref: "#/components/schemas/CartStore" }
+        itemCount: { type: integer, description: The quantities of all items together }
+        subtotal: { $ref: "#/components/schemas/Money" }
+    CartStore:
+      type: object
+      description: The subtotal leaves out items that are no longer sold.
+      required: [store, items, subtotal]
+      properties:
+        store: { $ref: "#/components/schemas/ProductStore" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CartItem" }
+        subtotal: { $ref: "#/components/schemas/Money" }
+    CartItem:
+      type: object
+      required:
+        - variantId
+        - sku
+        - attributes
+        - productId
+        - productName
+        - productSlug
+        - price
+        - quantity
+        - total
+        - isSold
+        - available
+      properties:
+        variantId: { type: string, description: UUID }
+        sku: { type: string }
+        attributes:
+          type: object
+          additionalProperties: { type: string }
+        productId: { type: string, description: UUID }
+        productName: { type: string }
+        productSlug: { type: string }
+        imageUrl: { type: string, description: Omitted when there is none }
+        price: { $ref: "#/components/schemas/Money" }
+        quantity: { type: integer }
+        total: { $ref: "#/components/schemas/Money" }
+        isSold: { type: boolean, description: False when the item is no longer sold }
+        available: { type: integer, description: How many can be bought now. May be less than quantity. }
     ProductSort:
       type: string
       enum: [newest, price_asc, price_desc]
