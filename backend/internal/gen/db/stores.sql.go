@@ -12,7 +12,7 @@ import (
 )
 
 const getStore = `-- name: GetStore :one
-SELECT id, owner_id, name, slug, description, logo_url, status, created_at FROM stores WHERE id = $1
+SELECT id, owner_id, name, slug, description, logo_url, status, created_at, status_reason FROM stores WHERE id = $1
 `
 
 func (q *Queries) GetStore(ctx context.Context, id uuid.UUID) (Store, error) {
@@ -27,6 +27,7 @@ func (q *Queries) GetStore(ctx context.Context, id uuid.UUID) (Store, error) {
 		&i.LogoUrl,
 		&i.Status,
 		&i.CreatedAt,
+		&i.StatusReason,
 	)
 	return i, err
 }
@@ -34,7 +35,7 @@ func (q *Queries) GetStore(ctx context.Context, id uuid.UUID) (Store, error) {
 const insertStore = `-- name: InsertStore :one
 INSERT INTO stores (owner_id, name, slug, description)
 VALUES ($1, $2, $3, NULLIF($4::text, ''))
-RETURNING id, owner_id, name, slug, description, logo_url, status, created_at
+RETURNING id, owner_id, name, slug, description, logo_url, status, created_at, status_reason
 `
 
 type InsertStoreParams struct {
@@ -61,12 +62,59 @@ func (q *Queries) InsertStore(ctx context.Context, arg InsertStoreParams) (Store
 		&i.LogoUrl,
 		&i.Status,
 		&i.CreatedAt,
+		&i.StatusReason,
 	)
 	return i, err
 }
 
+const listStores = `-- name: ListStores :many
+SELECT s.id, s.owner_id, s.name, s.slug, s.description, s.logo_url, s.status, s.created_at, s.status_reason FROM stores s
+WHERE ($1::text IS NULL OR s.status = $1)
+  AND ($2::uuid IS NULL
+       OR (s.created_at, s.id) > (SELECT a.created_at, a.id FROM stores a WHERE a.id = $2))
+ORDER BY s.created_at, s.id
+LIMIT $3::bigint
+`
+
+type ListStoresParams struct {
+	Status  *string
+	AfterID *uuid.UUID
+	MaxRows int64
+}
+
+// Oldest first. The cursor is the last store of the previous page.
+func (q *Queries) ListStores(ctx context.Context, arg ListStoresParams) ([]Store, error) {
+	rows, err := q.db.Query(ctx, listStores, arg.Status, arg.AfterID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Store{}
+	for rows.Next() {
+		var i Store
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Name,
+			&i.Slug,
+			&i.Description,
+			&i.LogoUrl,
+			&i.Status,
+			&i.CreatedAt,
+			&i.StatusReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserStores = `-- name: ListUserStores :many
-SELECT s.id, s.owner_id, s.name, s.slug, s.description, s.logo_url, s.status, s.created_at FROM stores s
+SELECT s.id, s.owner_id, s.name, s.slug, s.description, s.logo_url, s.status, s.created_at, s.status_reason FROM stores s
 WHERE s.owner_id = $1
    OR EXISTS (SELECT FROM user_roles ur WHERE ur.store_id = s.id AND ur.user_id = $1)
 ORDER BY s.name, s.id
@@ -91,6 +139,7 @@ func (q *Queries) ListUserStores(ctx context.Context, userID uuid.UUID) ([]Store
 			&i.LogoUrl,
 			&i.Status,
 			&i.CreatedAt,
+			&i.StatusReason,
 		); err != nil {
 			return nil, err
 		}
@@ -103,7 +152,9 @@ func (q *Queries) ListUserStores(ctx context.Context, userID uuid.UUID) ([]Store
 }
 
 const resubmitStore = `-- name: ResubmitStore :one
-UPDATE stores SET status = 'pending' WHERE id = $1 AND status = 'rejected' RETURNING id, owner_id, name, slug, description, logo_url, status, created_at
+UPDATE stores SET status = 'pending', status_reason = NULL
+WHERE id = $1 AND status = 'rejected'
+RETURNING id, owner_id, name, slug, description, logo_url, status, created_at, status_reason
 `
 
 // Returns no row unless the store is rejected.
@@ -119,6 +170,44 @@ func (q *Queries) ResubmitStore(ctx context.Context, id uuid.UUID) (Store, error
 		&i.LogoUrl,
 		&i.Status,
 		&i.CreatedAt,
+		&i.StatusReason,
+	)
+	return i, err
+}
+
+const setStoreStatus = `-- name: SetStoreStatus :one
+UPDATE stores SET status = $1, status_reason = NULLIF($2::text, '')
+WHERE id = $3 AND status = $4
+RETURNING id, owner_id, name, slug, description, logo_url, status, created_at, status_reason
+`
+
+type SetStoreStatusParams struct {
+	NewStatus string
+	Reason    string
+	ID        uuid.UUID
+	OldStatus string
+}
+
+// Returns no row unless the store has the old status. An empty reason removes
+// the previous one.
+func (q *Queries) SetStoreStatus(ctx context.Context, arg SetStoreStatusParams) (Store, error) {
+	row := q.db.QueryRow(ctx, setStoreStatus,
+		arg.NewStatus,
+		arg.Reason,
+		arg.ID,
+		arg.OldStatus,
+	)
+	var i Store
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Slug,
+		&i.Description,
+		&i.LogoUrl,
+		&i.Status,
+		&i.CreatedAt,
+		&i.StatusReason,
 	)
 	return i, err
 }
@@ -130,7 +219,7 @@ SET name = COALESCE($1, name),
     description = NULLIF(COALESCE($3, description), ''),
     logo_url = NULLIF(COALESCE($4, logo_url), '')
 WHERE id = $5
-RETURNING id, owner_id, name, slug, description, logo_url, status, created_at
+RETURNING id, owner_id, name, slug, description, logo_url, status, created_at, status_reason
 `
 
 type UpdateStoreParams struct {
@@ -161,6 +250,7 @@ func (q *Queries) UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store
 		&i.LogoUrl,
 		&i.Status,
 		&i.CreatedAt,
+		&i.StatusReason,
 	)
 	return i, err
 }

@@ -67,6 +67,8 @@ var (
 		"GET /v1/admin/users/:id/roles":                  "role:manage",
 		"POST /v1/admin/users/:id/roles":                 "role:manage",
 		"DELETE /v1/admin/users/:id/roles/:assignmentId": "role:manage",
+		"GET /v1/admin/stores":                           "store:approve",
+		"POST /v1/admin/stores/:id/:action":              "store:approve",
 		"GET /v1/admin/audit-logs":                       "audit:read",
 	}
 )

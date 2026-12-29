@@ -78,6 +78,26 @@ func (s *Service) AssignRole(ctx context.Context, actorID uuid.UUID, a Assignmen
 	return a, nil
 }
 
+// GrantSeller gives a user the seller role for a store, in the transaction that
+// approves the store (BR-CAT-2). Call ClearCache after the commit.
+func (s *Service) GrantSeller(ctx context.Context, tx pgx.Tx, actorID, userID, storeID uuid.UUID) error {
+	added, err := s.repo.AssignSeller(ctx, tx, userID, storeID)
+	if err != nil || !added {
+		return err
+	}
+
+	return audit.Write(ctx, tx, audit.Entry{
+		ActorID:    &actorID,
+		Action:     "user.assign_role",
+		EntityType: "user",
+		EntityID:   userID.String(),
+		After:      auditedAssignment("seller", &storeID),
+	})
+}
+
+// ClearCache makes a committed GrantSeller apply on the next request.
+func (s *Service) ClearCache(ctx context.Context) { s.cache.clear(ctx) }
+
 // RemoveRole refuses to leave nobody who can manage roles (BR-ACC-8).
 func (s *Service) RemoveRole(ctx context.Context, actorID, userID, assignmentID uuid.UUID) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {

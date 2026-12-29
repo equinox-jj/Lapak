@@ -169,6 +169,16 @@ func (r *Repository) AssignAdmin(ctx context.Context, tx pgx.Tx, userID uuid.UUI
 	return nil
 }
 
+// AssignSeller reports false when the user already is the seller of the store.
+func (r *Repository) AssignSeller(ctx context.Context, tx pgx.Tx, userID, storeID uuid.UUID) (bool, error) {
+	n, err := r.queries.WithTx(tx).AssignSeller(ctx, db.AssignSellerParams{UserID: userID, StoreID: storeID})
+	if err != nil {
+		return false, fmt.Errorf("assign the seller role: %w", err)
+	}
+
+	return n > 0, nil
+}
+
 func (r *Repository) UserExists(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, error) {
 	found, err := r.queries.WithTx(tx).UserExists(ctx, id)
 	if err != nil {

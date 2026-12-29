@@ -82,3 +82,9 @@ RETURNING id;
 DELETE FROM user_roles ur
 WHERE ur.id = @id AND ur.user_id = @user_id
 RETURNING (SELECT r.code FROM roles r WHERE r.id = ur.role_id)::text AS code, ur.store_id;
+
+-- name: AssignSeller :execrows
+-- Changes nothing when the user already has the role there.
+INSERT INTO user_roles (user_id, role_id, store_id)
+SELECT @user_id, id, @store_id::uuid FROM roles WHERE code = 'seller'
+ON CONFLICT (user_id, role_id, store_id) DO NOTHING;
