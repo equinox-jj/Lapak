@@ -17,7 +17,7 @@ import (
 type Accounts interface {
 	// EnsureAccount returns the account with these credentials, creating it if
 	// the address is free.
-	EnsureAccount(ctx context.Context, email, password string) (uuid.UUID, error)
+	EnsureAccount(ctx context.Context, email, password, fullName string) (uuid.UUID, error)
 }
 
 func seedAdmin(lc fx.Lifecycle, cfg config.Config, s *Service, accounts Accounts) {
@@ -46,7 +46,7 @@ func (s *Service) seedAdmin(ctx context.Context, accounts Accounts, email, passw
 		return err
 	}
 
-	userID, err := accounts.EnsureAccount(ctx, email, password)
+	userID, err := accounts.EnsureAccount(ctx, email, password, "Admin")
 	if err != nil {
 		return err
 	}

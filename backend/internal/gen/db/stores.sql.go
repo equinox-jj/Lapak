@@ -151,6 +151,17 @@ func (q *Queries) ListUserStores(ctx context.Context, userID uuid.UUID) ([]Store
 	return items, nil
 }
 
+const ownerHasStore = `-- name: OwnerHasStore :one
+SELECT EXISTS (SELECT FROM stores s JOIN users u ON u.id = s.owner_id WHERE u.email = $1)
+`
+
+func (q *Queries) OwnerHasStore(ctx context.Context, email string) (bool, error) {
+	row := q.db.QueryRow(ctx, ownerHasStore, email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const resubmitStore = `-- name: ResubmitStore :one
 UPDATE stores SET status = 'pending', status_reason = NULL
 WHERE id = $1 AND status = 'rejected'

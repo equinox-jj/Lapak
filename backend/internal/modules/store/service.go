@@ -22,6 +22,10 @@ type (
 	// Accounts is the part of the auth module that stores need.
 	Accounts interface {
 		EmailVerified(ctx context.Context, userID uuid.UUID) (bool, error)
+
+		// EnsureAccount returns the account with these credentials, creating it
+		// if the address is free.
+		EnsureAccount(ctx context.Context, email, password, fullName string) (uuid.UUID, error)
 	}
 
 	// Access is the part of the access module that stores need.
@@ -29,8 +33,8 @@ type (
 		Authorize(ctx context.Context, userID uuid.UUID, permission string, storeID *uuid.UUID) error
 
 		// GrantSeller runs in the caller's transaction. ClearCache must follow
-		// the commit.
-		GrantSeller(ctx context.Context, tx pgx.Tx, actorID, userID, storeID uuid.UUID) error
+		// the commit. A nil actor is the system.
+		GrantSeller(ctx context.Context, tx pgx.Tx, actorID *uuid.UUID, userID, storeID uuid.UUID) error
 		ClearCache(ctx context.Context)
 	}
 
@@ -66,7 +70,16 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, name, descriptio
 		return Store{}, err
 	}
 
-	return s.repo.Insert(ctx, userID, name, makeSlug(name), description)
+	var store Store
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		store, err = s.repo.Insert(ctx, tx, userID, name, makeSlug(name), description)
+		return err
+	})
+	if err != nil {
+		return Store{}, err
+	}
+
+	return store, nil
 }
 
 // ListMine returns the stores a user owns or has a role in.

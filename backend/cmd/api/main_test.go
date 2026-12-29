@@ -15,9 +15,10 @@ import (
 )
 
 // Needs DATABASE_URL (migrated) and REDIS_URL; see `make test-integration`.
-// TestMain keeps the admin of a local .env out of the tests, which make their own.
+// TestMain keeps the accounts of a local .env out of the tests, which make their own.
 func TestMain(m *testing.M) {
 	_ = os.Unsetenv("ADMIN_EMAIL")
+	_ = os.Unsetenv("DEMO_SELLER_EMAIL")
 	os.Exit(m.Run())
 }
 

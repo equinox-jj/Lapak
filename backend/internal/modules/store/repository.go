@@ -22,8 +22,13 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 }
 
 // Insert returns ErrHasStore or ErrNameTaken when the store is not unique.
-func (r *Repository) Insert(ctx context.Context, ownerID uuid.UUID, name, slug, description string) (Store, error) {
-	row, err := r.queries.InsertStore(ctx, db.InsertStoreParams{
+func (r *Repository) Insert(
+	ctx context.Context,
+	tx pgx.Tx,
+	ownerID uuid.UUID,
+	name, slug, description string,
+) (Store, error) {
+	row, err := r.queries.WithTx(tx).InsertStore(ctx, db.InsertStoreParams{
 		OwnerID:     ownerID,
 		Name:        name,
 		Slug:        slug,
@@ -34,6 +39,16 @@ func (r *Repository) Insert(ctx context.Context, ownerID uuid.UUID, name, slug, 
 	}
 
 	return toStore(row), nil
+}
+
+// OwnerHasStore reports whether the user with this email owns a store.
+func (r *Repository) OwnerHasStore(ctx context.Context, email string) (bool, error) {
+	found, err := r.queries.OwnerHasStore(ctx, email)
+	if err != nil {
+		return false, fmt.Errorf("find the owner's store: %w", err)
+	}
+
+	return found, nil
 }
 
 // Get reports false when there is no such store.

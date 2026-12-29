@@ -13,6 +13,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      DEMO_SELLER_EMAIL: ${DEMO_SELLER_EMAIL:-}
+      DEMO_SELLER_PASSWORD: ${DEMO_SELLER_PASSWORD:-}
     ports: ["127.0.0.1:8090:8080"]
     stop_grace_period: 35s
     restart: unless-stopped
