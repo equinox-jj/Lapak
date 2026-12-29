@@ -18,6 +18,8 @@ var (
 	ErrVariantNotFound  = apperr.New("VARIANT_NOT_FOUND", "This variant does not exist.")
 	ErrStoreNotApproved = apperr.New("STORE_NOT_APPROVED", "Only an approved store can publish products.")
 	ErrProductBlocked   = apperr.New("INVALID_TRANSITION", "An admin blocked this product and must unblock it first.")
+	ErrAlreadyBlocked   = apperr.New("INVALID_TRANSITION", "The product is already blocked.")
+	ErrNotBlocked       = apperr.New("INVALID_TRANSITION", "The product is not blocked.")
 	ErrSKUTaken         = apperr.New("CONFLICT", "Another variant has this SKU.")
 	ErrTooManyVariants  = apperr.New("CONFLICT", "The product has the maximum number of variants.")
 	ErrLastVariant      = apperr.New("CONFLICT", "A published product needs an active variant. Unpublish it first.")
@@ -66,6 +68,7 @@ type (
 		Slug        string // never changes, so that links keep working
 		Description string // may be empty
 		Status      string
+		BlockReason *string // nil unless it is blocked
 		CreatedAt   time.Time
 		UpdatedAt   time.Time
 		Variants    []Variant // by SKU

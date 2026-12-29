@@ -820,6 +820,42 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/products/{id}/block:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: blockProduct
+      summary: Take a product out of the catalog
+      description: The seller can still edit it, but not change its status.
+      tags: [Admin]
+      x-permission: product:moderate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlockProductRequest" }
+      responses:
+        "204": { description: Product blocked }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/products/{id}/unblock:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: unblockProduct
+      summary: Make a blocked product a draft, which the seller can publish again
+      tags: [Admin]
+      x-permission: product:moderate
+      responses:
+        "204": { description: Product unblocked }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /v1/admin/categories:
     post:
       operationId: createCategory
@@ -1272,6 +1308,11 @@ components:
       type: object
       properties:
         reason: { type: string, maxLength: 500, description: Required to reject or suspend. The owner can read it. }
+    BlockProductRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500, description: The seller can read it }
     CreateCategoryRequest:
       type: object
       required: [name]
@@ -1497,6 +1538,7 @@ components:
         slug: { type: string, description: Never changes, example: rain-sneaker }
         description: { type: string, description: Omitted when empty }
         status: { $ref: "#/components/schemas/ProductStatus" }
+        blockReason: { type: string, description: Why an admin blocked it. Omitted otherwise. }
         variants:
           type: array
           description: By SKU, including inactive ones

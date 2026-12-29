@@ -680,6 +680,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/products/{id}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a product out of the catalog
+         * @description The seller can still edit it, but not change its status.
+         */
+        post: operations["blockProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/products/{id}/unblock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a blocked product a draft, which the seller can publish again */
+        post: operations["unblockProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/categories": {
         parameters: {
             query?: never;
@@ -1043,6 +1084,10 @@ export interface components {
             /** @description Required to reject or suspend. The owner can read it. */
             reason?: string;
         };
+        BlockProductRequest: {
+            /** @description The seller can read it */
+            reason: string;
+        };
         CreateCategoryRequest: {
             /**
              * @description Unique within the parent
@@ -1251,6 +1296,8 @@ export interface components {
             /** @description Omitted when empty */
             description?: string;
             status: components["schemas"]["ProductStatus"];
+            /** @description Why an admin blocked it. Omitted otherwise. */
+            blockReason?: string;
             /** @description By SKU, including inactive ones */
             variants: components["schemas"]["StoreVariant"][];
             images: components["schemas"]["ProductImage"][];
@@ -2472,6 +2519,60 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+        };
+    };
+    blockProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockProductRequest"];
+            };
+        };
+        responses: {
+            /** @description Product blocked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    unblockProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Product unblocked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     createCategory: {

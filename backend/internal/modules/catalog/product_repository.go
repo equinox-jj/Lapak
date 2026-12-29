@@ -158,6 +158,41 @@ func (r *Repository) UpdateVariant(ctx context.Context, tx pgx.Tx, v Variant) er
 	return nil
 }
 
+// LockProductStatus returns the status of a product in any store. No other
+// transaction can change the product until this one ends.
+func (r *Repository) LockProductStatus(ctx context.Context, tx pgx.Tx, id uuid.UUID) (string, error) {
+	status, err := r.queries.WithTx(tx).LockProductStatus(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrProductNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("lock product status: %w", err)
+	}
+
+	return status, nil
+}
+
+// SetProductBlock saves a new status and why the product is blocked, or nil when
+// it no longer is.
+func (r *Repository) SetProductBlock(
+	ctx context.Context,
+	tx pgx.Tx,
+	id uuid.UUID,
+	status string,
+	reason *string,
+) error {
+	err := r.queries.WithTx(tx).SetProductBlock(ctx, db.SetProductBlockParams{
+		ID:          id,
+		Status:      status,
+		BlockReason: reason,
+	})
+	if err != nil {
+		return fmt.Errorf("set product block: %w", err)
+	}
+
+	return nil
+}
+
 // UpdateMinPrice must follow every change to the variants of a product, in the
 // same transaction. The catalog filters and sorts by this price.
 func (r *Repository) UpdateMinPrice(ctx context.Context, tx pgx.Tx, productID uuid.UUID) error {
@@ -243,6 +278,7 @@ func toProduct(row db.LockProductRow) Product {
 		Slug:        row.Slug,
 		Description: row.Description,
 		Status:      row.Status,
+		BlockReason: row.BlockReason,
 		CreatedAt:   row.CreatedAt,
 		UpdatedAt:   row.UpdatedAt,
 	}

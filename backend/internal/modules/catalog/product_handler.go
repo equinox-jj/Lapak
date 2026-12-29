@@ -244,15 +244,16 @@ func variantInput(req openapi.CreateVariantRequest) VariantInput {
 
 func (h *Handler) productBody(p Product) openapi.StoreProduct {
 	body := openapi.StoreProduct{
-		Id:         p.ID.String(),
-		CategoryId: p.CategoryID.String(),
-		Name:       p.Name,
-		Slug:       p.Slug,
-		Status:     openapi.ProductStatus(p.Status),
-		Variants:   make([]openapi.StoreVariant, len(p.Variants)),
-		Images:     h.imageBodies(p.Images),
-		CreatedAt:  p.CreatedAt.UTC(),
-		UpdatedAt:  p.UpdatedAt.UTC(),
+		Id:          p.ID.String(),
+		CategoryId:  p.CategoryID.String(),
+		BlockReason: p.BlockReason,
+		Name:        p.Name,
+		Slug:        p.Slug,
+		Status:      openapi.ProductStatus(p.Status),
+		Variants:    make([]openapi.StoreVariant, len(p.Variants)),
+		Images:      h.imageBodies(p.Images),
+		CreatedAt:   p.CreatedAt.UTC(),
+		UpdatedAt:   p.UpdatedAt.UTC(),
 	}
 
 	if p.Description != "" {

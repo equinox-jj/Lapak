@@ -59,7 +59,7 @@ const insertProduct = `-- name: InsertProduct :one
 INSERT INTO products (store_id, category_id, name, slug, description)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (slug) DO NOTHING
-RETURNING id, category_id, name, slug, description, status, created_at, updated_at
+RETURNING id, category_id, name, slug, description, status, block_reason, created_at, updated_at
 `
 
 type InsertProductParams struct {
@@ -77,6 +77,7 @@ type InsertProductRow struct {
 	Slug        string
 	Description string
 	Status      string
+	BlockReason *string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -98,6 +99,7 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) (I
 		&i.Slug,
 		&i.Description,
 		&i.Status,
+		&i.BlockReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -169,7 +171,7 @@ func (q *Queries) ListImages(ctx context.Context, productIds []uuid.UUID) ([]Pro
 }
 
 const listStoreProducts = `-- name: ListStoreProducts :many
-SELECT p.id, p.category_id, p.name, p.slug, p.description, p.status, p.created_at, p.updated_at
+SELECT p.id, p.category_id, p.name, p.slug, p.description, p.status, p.block_reason, p.created_at, p.updated_at
 FROM products p
 WHERE p.store_id = $1
   AND ($2::text IS NULL OR p.status = $2)
@@ -193,6 +195,7 @@ type ListStoreProductsRow struct {
 	Slug        string
 	Description string
 	Status      string
+	BlockReason *string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -219,6 +222,7 @@ func (q *Queries) ListStoreProducts(ctx context.Context, arg ListStoreProductsPa
 			&i.Slug,
 			&i.Description,
 			&i.Status,
+			&i.BlockReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -265,7 +269,7 @@ func (q *Queries) ListVariants(ctx context.Context, productIds []uuid.UUID) ([]P
 }
 
 const lockProduct = `-- name: LockProduct :one
-SELECT id, category_id, name, slug, description, status, created_at, updated_at
+SELECT id, category_id, name, slug, description, status, block_reason, created_at, updated_at
 FROM products
 WHERE id = $1 AND store_id = $2
 FOR UPDATE
@@ -283,6 +287,7 @@ type LockProductRow struct {
 	Slug        string
 	Description string
 	Status      string
+	BlockReason *string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -298,10 +303,39 @@ func (q *Queries) LockProduct(ctx context.Context, arg LockProductParams) (LockP
 		&i.Slug,
 		&i.Description,
 		&i.Status,
+		&i.BlockReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const lockProductStatus = `-- name: LockProductStatus :one
+SELECT status FROM products WHERE id = $1 FOR UPDATE
+`
+
+// For admins, in any store.
+func (q *Queries) LockProductStatus(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, lockProductStatus, id)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
+const setProductBlock = `-- name: SetProductBlock :exec
+UPDATE products SET status = $1, block_reason = $2, updated_at = now() WHERE id = $3
+`
+
+type SetProductBlockParams struct {
+	Status      string
+	BlockReason *string
+	ID          uuid.UUID
+}
+
+// A NULL reason removes the previous one.
+func (q *Queries) SetProductBlock(ctx context.Context, arg SetProductBlockParams) error {
+	_, err := q.db.Exec(ctx, setProductBlock, arg.Status, arg.BlockReason, arg.ID)
+	return err
 }
 
 const updateMinPrice = `-- name: UpdateMinPrice :exec

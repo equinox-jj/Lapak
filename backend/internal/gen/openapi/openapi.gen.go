@@ -211,6 +211,12 @@ type AuditLogsResponse struct {
 	Pagination Pagination `json:"pagination"`
 }
 
+// BlockProductRequest defines model for BlockProductRequest.
+type BlockProductRequest struct {
+	// Reason The seller can read it
+	Reason string `json:"reason"`
+}
+
 // Category defines model for Category.
 type Category struct {
 	// Id UUID
@@ -671,6 +677,9 @@ type StorePageResponse struct {
 
 // StoreProduct A product as its seller sees it
 type StoreProduct struct {
+	// BlockReason Why an admin blocked it. Omitted otherwise.
+	BlockReason *string `json:"blockReason,omitempty"`
+
 	// CategoryId UUID
 	CategoryId string    `json:"categoryId"`
 	CreatedAt  time.Time `json:"createdAt"`
@@ -959,6 +968,9 @@ type CreateCategoryJSONRequestBody = CreateCategoryRequest
 // UpdateCategoryJSONRequestBody defines body for UpdateCategory for application/json ContentType.
 type UpdateCategoryJSONRequestBody = UpdateCategoryRequest
 
+// BlockProductJSONRequestBody defines body for BlockProduct for application/json ContentType.
+type BlockProductJSONRequestBody = BlockProductRequest
+
 // CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
 type CreateRoleJSONRequestBody = CreateRoleRequest
 
@@ -1045,6 +1057,12 @@ type ServerInterface interface {
 	// ListPermissions Every permission a role can have
 	// (GET /v1/admin/permissions)
 	ListPermissions(c *gin.Context)
+	// BlockProduct Take a product out of the catalog
+	// (POST /v1/admin/products/{id}/block)
+	BlockProduct(c *gin.Context, id string)
+	// UnblockProduct Make a blocked product a draft, which the seller can publish again
+	// (POST /v1/admin/products/{id}/unblock)
+	UnblockProduct(c *gin.Context, id string)
 	// ListRoles Every role, system roles first
 	// (GET /v1/admin/roles)
 	ListRoles(c *gin.Context)
@@ -1327,6 +1345,56 @@ func (siw *ServerInterfaceWrapper) ListPermissions(c *gin.Context) {
 	}
 
 	siw.Handler.ListPermissions(c)
+}
+
+// BlockProduct operation middleware
+func (siw *ServerInterfaceWrapper) BlockProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.BlockProduct(c, id)
+}
+
+// UnblockProduct operation middleware
+func (siw *ServerInterfaceWrapper) UnblockProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UnblockProduct(c, id)
 }
 
 // ListRoles operation middleware
@@ -2346,6 +2414,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.DELETE(options.BaseURL+"/v1/admin/users/:id/roles/:assignmentId", wrapper.RemoveRole)
 	router.GET(options.BaseURL+"/v1/admin/stores", wrapper.ListStores)
 	router.POST(options.BaseURL+"/v1/admin/stores/:id/:action", wrapper.ReviewStore)
+	router.POST(options.BaseURL+"/v1/admin/products/:id/block", wrapper.BlockProduct)
+	router.POST(options.BaseURL+"/v1/admin/products/:id/unblock", wrapper.UnblockProduct)
 	router.POST(options.BaseURL+"/v1/admin/categories", wrapper.CreateCategory)
 	router.DELETE(options.BaseURL+"/v1/admin/categories/:id", wrapper.DeleteCategory)
 	router.PATCH(options.BaseURL+"/v1/admin/categories/:id", wrapper.UpdateCategory)

@@ -59,6 +59,16 @@ func (f *Fields) OptionalText(name, value string, maxLen int) {
 	}
 }
 
+// MultilineText is Text, but allows line breaks and tabs.
+func (f *Fields) MultilineText(name, value string, maxLen int) {
+	if value == "" {
+		f.required(name)
+		return
+	}
+
+	f.OptionalMultilineText(name, value, maxLen)
+}
+
 // OptionalMultilineText is OptionalText, but allows line breaks and tabs.
 func (f *Fields) OptionalMultilineText(name, value string, maxLen int) {
 	control := func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' }
