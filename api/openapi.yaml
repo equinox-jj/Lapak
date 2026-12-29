@@ -689,6 +689,32 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/checkouts/preview:
+    post:
+      operationId: previewCheckout
+      summary: What a checkout of the cart would cost, with the shipping options of each store
+      description: >-
+        Changes nothing and holds no stock. Fails when the checkout would: with ITEM_UNAVAILABLE or
+        INSUFFICIENT_STOCK for an item in the cart, and with CONFLICT for an empty cart.
+      tags: [Checkout]
+      x-permission: order:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckoutRequest" }
+      responses:
+        "200":
+          description: The current totals
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckoutPreviewResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/categories:
     get:
       operationId: listCategories
@@ -1730,6 +1756,74 @@ components:
         total: { $ref: "#/components/schemas/Money" }
         isSold: { type: boolean, description: False when the item is no longer sold }
         available: { type: integer, description: How many can be bought now. May be less than quantity. }
+    ShippingService:
+      type: string
+      enum: [regular, express]
+    CheckoutRequest:
+      type: object
+      description: Never has prices. The server calculates them from the cart.
+      required: [addressId]
+      properties:
+        addressId: { type: string, description: UUID }
+        shipping:
+          type: array
+          description: One choice per store. Stores that are left out get regular.
+          items: { $ref: "#/components/schemas/ShippingChoice" }
+        voucherCode: { type: string, description: There are no vouchers yet, so any code fails with VOUCHER_INVALID. }
+    ShippingChoice:
+      type: object
+      required: [storeId, service]
+      properties:
+        storeId: { type: string, description: UUID of a store in the cart }
+        service: { $ref: "#/components/schemas/ShippingService" }
+    CheckoutPreviewResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/CheckoutPreview" }
+    CheckoutPreview:
+      type: object
+      required: [stores, subtotal, shippingFee, total]
+      properties:
+        stores:
+          type: array
+          description: Each store becomes one order
+          items: { $ref: "#/components/schemas/CheckoutPreviewStore" }
+        subtotal: { $ref: "#/components/schemas/Money" }
+        shippingFee: { $ref: "#/components/schemas/Money" }
+        total: { $ref: "#/components/schemas/Money" }
+    CheckoutPreviewStore:
+      type: object
+      required: [store, items, shippingOptions, shippingService, subtotal, shippingFee, total]
+      properties:
+        store: { $ref: "#/components/schemas/ProductStore" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CheckoutPreviewItem" }
+        shippingOptions:
+          type: array
+          items: { $ref: "#/components/schemas/ShippingOption" }
+        shippingService: { $ref: "#/components/schemas/ShippingService" }
+        subtotal: { $ref: "#/components/schemas/Money" }
+        shippingFee: { $ref: "#/components/schemas/Money" }
+        total: { $ref: "#/components/schemas/Money" }
+    CheckoutPreviewItem:
+      type: object
+      required: [variantId, productName, price, quantity, total]
+      properties:
+        variantId: { type: string, description: UUID }
+        productName: { type: string }
+        price: { $ref: "#/components/schemas/Money" }
+        quantity: { type: integer }
+        total: { $ref: "#/components/schemas/Money" }
+    ShippingOption:
+      type: object
+      required: [service, fee, minDays, maxDays]
+      properties:
+        service: { $ref: "#/components/schemas/ShippingService" }
+        fee: { $ref: "#/components/schemas/Money" }
+        minDays: { type: integer, description: Shortest delivery time }
+        maxDays: { type: integer }
     ProductSort:
       type: string
       enum: [newest, price_asc, price_desc]

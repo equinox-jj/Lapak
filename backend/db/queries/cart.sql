@@ -14,9 +14,10 @@ RETURNING id;
 
 -- name: ListCartItems :many
 -- By store. Items that are no longer sold stay in the list.
-SELECT i.variant_id, i.quantity, v.sku, v.attributes, v.price,
+SELECT i.variant_id, i.quantity, v.sku, v.attributes, v.price, v.weight_grams,
        p.id AS product_id, p.name AS product_name, p.slug AS product_slug,
        s.id AS store_id, s.name AS store_name, s.slug AS store_slug,
+       COALESCE(s.owner_id = c.user_id, false)::bool AS is_own,
        COALESCE((SELECT m.object_key FROM product_images m WHERE m.product_id = p.id
                  ORDER BY m.position, m.id LIMIT 1), '')::text AS image_key,
        (v.is_active AND p.status = 'active' AND s.status = 'approved')::bool AS is_sold,

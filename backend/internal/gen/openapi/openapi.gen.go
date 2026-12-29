@@ -108,6 +108,24 @@ func (e RoleScope) Valid() bool {
 	}
 }
 
+// Defines values for ShippingService.
+const (
+	Express ShippingService = "express"
+	Regular ShippingService = "regular"
+)
+
+// Valid indicates whether the value is a known member of the ShippingService enum.
+func (e ShippingService) Valid() bool {
+	switch e {
+	case Express:
+		return true
+	case Regular:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StoreReviewAction.
 const (
 	Approve   StoreReviewAction = "approve"
@@ -345,6 +363,55 @@ type CategoryResponse struct {
 // CategoryTreeResponse defines model for CategoryTreeResponse.
 type CategoryTreeResponse struct {
 	Data []CategoryNode `json:"data"`
+}
+
+// CheckoutPreview defines model for CheckoutPreview.
+type CheckoutPreview struct {
+	ShippingFee Money `json:"shippingFee"`
+
+	// Stores Each store becomes one order
+	Stores   []CheckoutPreviewStore `json:"stores"`
+	Subtotal Money                  `json:"subtotal"`
+	Total    Money                  `json:"total"`
+}
+
+// CheckoutPreviewItem defines model for CheckoutPreviewItem.
+type CheckoutPreviewItem struct {
+	Price       Money  `json:"price"`
+	ProductName string `json:"productName"`
+	Quantity    int    `json:"quantity"`
+	Total       Money  `json:"total"`
+
+	// VariantId UUID
+	VariantId string `json:"variantId"`
+}
+
+// CheckoutPreviewResponse defines model for CheckoutPreviewResponse.
+type CheckoutPreviewResponse struct {
+	Data CheckoutPreview `json:"data"`
+}
+
+// CheckoutPreviewStore defines model for CheckoutPreviewStore.
+type CheckoutPreviewStore struct {
+	Items           []CheckoutPreviewItem `json:"items"`
+	ShippingFee     Money                 `json:"shippingFee"`
+	ShippingOptions []ShippingOption      `json:"shippingOptions"`
+	ShippingService ShippingService       `json:"shippingService"`
+	Store           ProductStore          `json:"store"`
+	Subtotal        Money                 `json:"subtotal"`
+	Total           Money                 `json:"total"`
+}
+
+// CheckoutRequest Never has prices. The server calculates them from the cart.
+type CheckoutRequest struct {
+	// AddressId UUID
+	AddressId string `json:"addressId"`
+
+	// Shipping One choice per store. Stores that are left out get regular.
+	Shipping *[]ShippingChoice `json:"shipping,omitempty"`
+
+	// VoucherCode There are no vouchers yet
+	VoucherCode *string `json:"voucherCode,omitempty"`
 }
 
 // CreateAddressRequest defines model for CreateAddressRequest.
@@ -769,6 +836,27 @@ type SetProductImagesRequest struct {
 	// Keys Keys of uploads by this store, first image first
 	Keys []string `json:"keys"`
 }
+
+// ShippingChoice defines model for ShippingChoice.
+type ShippingChoice struct {
+	Service ShippingService `json:"service"`
+
+	// StoreId UUID of a store in the cart
+	StoreId string `json:"storeId"`
+}
+
+// ShippingOption defines model for ShippingOption.
+type ShippingOption struct {
+	Fee     Money `json:"fee"`
+	MaxDays int   `json:"maxDays"`
+
+	// MinDays Shortest delivery time
+	MinDays int             `json:"minDays"`
+	Service ShippingService `json:"service"`
+}
+
+// ShippingService defines model for ShippingService.
+type ShippingService string
 
 // StockItem A variant with its stock
 type StockItem struct {
@@ -1208,6 +1296,9 @@ type SetCartItemJSONRequestBody = SetCartItemRequest
 // MergeCartJSONRequestBody defines body for MergeCart for application/json ContentType.
 type MergeCartJSONRequestBody = MergeCartRequest
 
+// PreviewCheckoutJSONRequestBody defines body for PreviewCheckout for application/json ContentType.
+type PreviewCheckoutJSONRequestBody = CheckoutRequest
+
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
 
@@ -1339,6 +1430,9 @@ type ServerInterface interface {
 	// ListCategories Every category as a tree, by name
 	// (GET /v1/categories)
 	ListCategories(c *gin.Context)
+	// PreviewCheckout What a checkout of the cart would cost, with the shipping options of each store
+	// (POST /v1/checkouts/preview)
+	PreviewCheckout(c *gin.Context)
 	// GetMe The signed-in user, with their roles and permissions
 	// (GET /v1/me)
 	GetMe(c *gin.Context)
@@ -2174,6 +2268,19 @@ func (siw *ServerInterfaceWrapper) ListCategories(c *gin.Context) {
 	siw.Handler.ListCategories(c)
 }
 
+// PreviewCheckout operation middleware
+func (siw *ServerInterfaceWrapper) PreviewCheckout(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PreviewCheckout(c)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(c *gin.Context) {
 
@@ -2961,6 +3068,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.DELETE(options.BaseURL+"/v1/cart/items/:variantId", wrapper.RemoveCartItem)
 	router.PUT(options.BaseURL+"/v1/cart/items/:variantId", wrapper.SetCartItem)
 	router.POST(options.BaseURL+"/v1/cart/merge", wrapper.MergeCart)
+	router.POST(options.BaseURL+"/v1/checkouts/preview", wrapper.PreviewCheckout)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/products", wrapper.ListProducts)
 	router.GET(options.BaseURL+"/v1/products/suggest", wrapper.SuggestProducts)

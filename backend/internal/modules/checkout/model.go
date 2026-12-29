@@ -1,0 +1,79 @@
+package checkout
+
+import (
+	"fmt"
+
+	"github.com/google/uuid"
+
+	"github.com/equinox-jj/Lapak/backend/internal/apperr"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/cart"
+)
+
+var (
+	ErrEmailNotVerified = apperr.New("EMAIL_NOT_VERIFIED", "Verify your email before checking out.")
+	ErrCartEmpty        = apperr.New("CONFLICT", "Your cart is empty.")
+	ErrOwnStore         = apperr.New("ITEM_UNAVAILABLE", "You cannot buy from your own store.")
+	ErrVoucherInvalid   = apperr.New("VOUCHER_INVALID", "This voucher does not exist.")
+)
+
+type (
+	// Input is what the client chooses. Prices and totals are never taken from
+	// it (BR-PRC-1).
+	Input struct {
+		AddressID   uuid.UUID // zero when it was left out
+		Shipping    []ShippingChoice
+		VoucherCode string // may be empty
+	}
+
+	ShippingChoice struct {
+		StoreID uuid.UUID
+		Service string
+	}
+
+	// Quote is what the items in a cart cost now.
+	Quote struct {
+		Stores []StoreQuote
+	}
+
+	// StoreQuote becomes one order.
+	StoreQuote struct {
+		cart.StoreItems
+		Options  []ShippingOption
+		Shipping ShippingOption // the chosen one
+	}
+)
+
+func (s StoreQuote) Total() int64 { return s.Subtotal() + s.Shipping.Fee }
+
+func (q Quote) Subtotal() int64 {
+	var sum int64
+	for _, s := range q.Stores {
+		sum += s.Subtotal()
+	}
+
+	return sum
+}
+
+func (q Quote) ShippingFee() int64 {
+	var sum int64
+	for _, s := range q.Stores {
+		sum += s.Shipping.Fee
+	}
+
+	return sum
+}
+
+func (q Quote) Total() int64 { return q.Subtotal() + q.ShippingFee() }
+
+func itemUnavailable(i cart.Item) error {
+	return apperr.New("ITEM_UNAVAILABLE", fmt.Sprintf("%s (%s) is no longer sold.", i.ProductName, i.SKU))
+}
+
+func insufficientStock(i cart.Item) error {
+	if i.Available < 1 {
+		return apperr.New("INSUFFICIENT_STOCK", fmt.Sprintf("%s (%s) is sold out.", i.ProductName, i.SKU))
+	}
+
+	return apperr.New("INSUFFICIENT_STOCK",
+		fmt.Sprintf("Only %d of %s (%s) left.", i.Available, i.ProductName, i.SKU))
+}

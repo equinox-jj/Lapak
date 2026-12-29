@@ -580,6 +580,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/checkouts/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a checkout of the cart would cost, with the shipping options of each store
+         * @description Changes nothing and holds no stock. Fails when the checkout would: with ITEM_UNAVAILABLE or INSUFFICIENT_STOCK for an item in the cart, and with CONFLICT for an empty cart.
+         */
+        post: operations["previewCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/categories": {
         parameters: {
             query?: never;
@@ -1425,6 +1445,56 @@ export interface components {
             isSold: boolean;
             /** @description How many can be bought now. May be less than quantity. */
             available: number;
+        };
+        /** @enum {string} */
+        ShippingService: "regular" | "express";
+        /** @description Never has prices. The server calculates them from the cart. */
+        CheckoutRequest: {
+            /** @description UUID */
+            addressId: string;
+            /** @description One choice per store. Stores that are left out get regular. */
+            shipping?: components["schemas"]["ShippingChoice"][];
+            /** @description There are no vouchers yet */
+            voucherCode?: string;
+        };
+        ShippingChoice: {
+            /** @description UUID of a store in the cart */
+            storeId: string;
+            service: components["schemas"]["ShippingService"];
+        };
+        CheckoutPreviewResponse: {
+            data: components["schemas"]["CheckoutPreview"];
+        };
+        CheckoutPreview: {
+            /** @description Each store becomes one order */
+            stores: components["schemas"]["CheckoutPreviewStore"][];
+            subtotal: components["schemas"]["Money"];
+            shippingFee: components["schemas"]["Money"];
+            total: components["schemas"]["Money"];
+        };
+        CheckoutPreviewStore: {
+            store: components["schemas"]["ProductStore"];
+            items: components["schemas"]["CheckoutPreviewItem"][];
+            shippingOptions: components["schemas"]["ShippingOption"][];
+            shippingService: components["schemas"]["ShippingService"];
+            subtotal: components["schemas"]["Money"];
+            shippingFee: components["schemas"]["Money"];
+            total: components["schemas"]["Money"];
+        };
+        CheckoutPreviewItem: {
+            /** @description UUID */
+            variantId: string;
+            productName: string;
+            price: components["schemas"]["Money"];
+            quantity: number;
+            total: components["schemas"]["Money"];
+        };
+        ShippingOption: {
+            service: components["schemas"]["ShippingService"];
+            fee: components["schemas"]["Money"];
+            /** @description Shortest delivery time */
+            minDays: number;
+            maxDays: number;
         };
         /**
          * @default newest
@@ -2567,6 +2637,36 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    previewCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description The current totals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutPreviewResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
         };
     };

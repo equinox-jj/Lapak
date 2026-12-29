@@ -26,6 +26,11 @@ func (s *Service) Cart(ctx context.Context, owner Owner) (Cart, error) {
 	return s.repo.Cart(ctx, owner)
 }
 
+// UserCart is for other modules, in their transaction.
+func (s *Service) UserCart(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (Cart, error) {
+	return s.repo.CartTx(ctx, tx, User(userID))
+}
+
 // SetItem adds a variant or changes its quantity. It does not reserve stock
 // (BR-INV-3), so checkout checks again.
 func (s *Service) SetItem(ctx context.Context, owner Owner, variantID uuid.UUID, quantity int) (Cart, error) {
