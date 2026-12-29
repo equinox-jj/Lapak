@@ -557,6 +557,25 @@ type ProfileResponse struct {
 	Data Profile `json:"data"`
 }
 
+// PublicStore defines model for PublicStore.
+type PublicStore struct {
+	// Description Omitted when empty
+	Description *string `json:"description,omitempty"`
+
+	// Id UUID
+	Id string `json:"id"`
+
+	// LogoUrl Omitted when empty
+	LogoUrl *string `json:"logoUrl,omitempty"`
+	Name    string  `json:"name"`
+	Slug    string  `json:"slug"`
+}
+
+// PublicStoreResponse defines model for PublicStoreResponse.
+type PublicStoreResponse struct {
+	Data PublicStore `json:"data"`
+}
+
 // RefreshRequest defines model for RefreshRequest.
 type RefreshRequest struct {
 	RefreshToken string `json:"refreshToken"`
@@ -962,6 +981,9 @@ type ListProductsParams struct {
 	// Category Slug of a category. Includes its subcategories.
 	Category *string `form:"category,omitempty" json:"category,omitempty"`
 
+	// Store Slug of a store
+	Store *string `form:"store,omitempty" json:"store,omitempty"`
+
 	// MinPrice Whole rupiah, compared with the lowest price of the product
 	MinPrice *int64       `form:"minPrice,omitempty" json:"minPrice,omitempty"`
 	MaxPrice *int64       `form:"maxPrice,omitempty" json:"maxPrice,omitempty"`
@@ -1180,6 +1202,9 @@ type ServerInterface interface {
 	// CreateStore Open a store, which then waits for approval. Needs a verified email.
 	// (POST /v1/stores)
 	CreateStore(c *gin.Context)
+	// GetStoreBySlug An approved store. List its products with GET /v1/products?store=...
+	// (GET /v1/stores/by-slug/{slug})
+	GetStoreBySlug(c *gin.Context, slug string)
 	// ListMyStores The stores the user owns or has a role in, whatever their status
 	// (GET /v1/stores/mine)
 	ListMyStores(c *gin.Context)
@@ -1981,6 +2006,14 @@ func (siw *ServerInterfaceWrapper) ListProducts(c *gin.Context) {
 		return
 	}
 
+	// ------------- Optional query parameter "store" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "store", c.Request.URL.Query(), &params.Store, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter store: %w", err), http.StatusBadRequest)
+		return
+	}
+
 	// ------------- Optional query parameter "minPrice" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "minPrice", c.Request.URL.Query(), &params.MinPrice, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
@@ -2119,6 +2152,31 @@ func (siw *ServerInterfaceWrapper) CreateStore(c *gin.Context) {
 	}
 
 	siw.Handler.CreateStore(c)
+}
+
+// GetStoreBySlug operation middleware
+func (siw *ServerInterfaceWrapper) GetStoreBySlug(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetStoreBySlug(c, slug)
 }
 
 // ListMyStores operation middleware
@@ -2468,6 +2526,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/v1/me/addresses/:id", wrapper.UpdateAddress)
 	router.POST(options.BaseURL+"/v1/stores", wrapper.CreateStore)
 	router.GET(options.BaseURL+"/v1/stores/mine", wrapper.ListMyStores)
+	router.GET(options.BaseURL+"/v1/stores/by-slug/:slug", wrapper.GetStoreBySlug)
 	router.PATCH(options.BaseURL+"/v1/stores/:storeId", wrapper.UpdateStore)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/resubmit", wrapper.ResubmitStore)
 	router.GET(options.BaseURL+"/v1/stores/:storeId/products", wrapper.ListStoreProducts)

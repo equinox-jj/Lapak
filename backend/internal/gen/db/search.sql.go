@@ -130,17 +130,19 @@ JOIN stores s ON s.id = p.store_id AND s.status = 'approved'
 WHERE p.status = 'active' AND p.min_price IS NOT NULL
   AND ($1::text IS NULL OR p.search_tsv @@ websearch_to_tsquery('simple', $1))
   AND ($2::uuid[] IS NULL OR p.category_id = ANY($2))
-  AND ($3::bigint IS NULL OR p.min_price >= $3)
-  AND ($4::bigint IS NULL OR p.min_price <= $4)
-  AND ($5::uuid IS NULL
-       OR (p.min_price, p.id) > (SELECT a.min_price, a.id FROM products a WHERE a.id = $5))
+  AND ($3::text IS NULL OR s.slug = $3)
+  AND ($4::bigint IS NULL OR p.min_price >= $4)
+  AND ($5::bigint IS NULL OR p.min_price <= $5)
+  AND ($6::uuid IS NULL
+       OR (p.min_price, p.id) > (SELECT a.min_price, a.id FROM products a WHERE a.id = $6))
 ORDER BY p.min_price, p.id
-LIMIT $6::bigint
+LIMIT $7::bigint
 `
 
 type SearchCheapestParams struct {
 	Query       *string
 	CategoryIds []uuid.UUID
+	StoreSlug   *string
 	MinPrice    *int64
 	MaxPrice    *int64
 	AfterID     *uuid.UUID
@@ -164,6 +166,7 @@ func (q *Queries) SearchCheapest(ctx context.Context, arg SearchCheapestParams) 
 	rows, err := q.db.Query(ctx, searchCheapest,
 		arg.Query,
 		arg.CategoryIds,
+		arg.StoreSlug,
 		arg.MinPrice,
 		arg.MaxPrice,
 		arg.AfterID,
@@ -210,17 +213,19 @@ JOIN stores s ON s.id = p.store_id AND s.status = 'approved'
 WHERE p.status = 'active' AND p.min_price IS NOT NULL
   AND ($1::text IS NULL OR p.search_tsv @@ websearch_to_tsquery('simple', $1))
   AND ($2::uuid[] IS NULL OR p.category_id = ANY($2))
-  AND ($3::bigint IS NULL OR p.min_price >= $3)
-  AND ($4::bigint IS NULL OR p.min_price <= $4)
-  AND ($5::uuid IS NULL
-       OR (p.created_at, p.id) < (SELECT a.created_at, a.id FROM products a WHERE a.id = $5))
+  AND ($3::text IS NULL OR s.slug = $3)
+  AND ($4::bigint IS NULL OR p.min_price >= $4)
+  AND ($5::bigint IS NULL OR p.min_price <= $5)
+  AND ($6::uuid IS NULL
+       OR (p.created_at, p.id) < (SELECT a.created_at, a.id FROM products a WHERE a.id = $6))
 ORDER BY p.created_at DESC, p.id DESC
-LIMIT $6::bigint
+LIMIT $7::bigint
 `
 
 type SearchNewestParams struct {
 	Query       *string
 	CategoryIds []uuid.UUID
+	StoreSlug   *string
 	MinPrice    *int64
 	MaxPrice    *int64
 	AfterID     *uuid.UUID
@@ -248,6 +253,7 @@ func (q *Queries) SearchNewest(ctx context.Context, arg SearchNewestParams) ([]S
 	rows, err := q.db.Query(ctx, searchNewest,
 		arg.Query,
 		arg.CategoryIds,
+		arg.StoreSlug,
 		arg.MinPrice,
 		arg.MaxPrice,
 		arg.AfterID,
@@ -293,17 +299,19 @@ JOIN stores s ON s.id = p.store_id AND s.status = 'approved'
 WHERE p.status = 'active' AND p.min_price IS NOT NULL
   AND ($1::text IS NULL OR p.search_tsv @@ websearch_to_tsquery('simple', $1))
   AND ($2::uuid[] IS NULL OR p.category_id = ANY($2))
-  AND ($3::bigint IS NULL OR p.min_price >= $3)
-  AND ($4::bigint IS NULL OR p.min_price <= $4)
-  AND ($5::uuid IS NULL
-       OR (p.min_price, p.id) < (SELECT a.min_price, a.id FROM products a WHERE a.id = $5))
+  AND ($3::text IS NULL OR s.slug = $3)
+  AND ($4::bigint IS NULL OR p.min_price >= $4)
+  AND ($5::bigint IS NULL OR p.min_price <= $5)
+  AND ($6::uuid IS NULL
+       OR (p.min_price, p.id) < (SELECT a.min_price, a.id FROM products a WHERE a.id = $6))
 ORDER BY p.min_price DESC, p.id DESC
-LIMIT $6::bigint
+LIMIT $7::bigint
 `
 
 type SearchPriciestParams struct {
 	Query       *string
 	CategoryIds []uuid.UUID
+	StoreSlug   *string
 	MinPrice    *int64
 	MaxPrice    *int64
 	AfterID     *uuid.UUID
@@ -327,6 +335,7 @@ func (q *Queries) SearchPriciest(ctx context.Context, arg SearchPriciestParams) 
 	rows, err := q.db.Query(ctx, searchPriciest,
 		arg.Query,
 		arg.CategoryIds,
+		arg.StoreSlug,
 		arg.MinPrice,
 		arg.MaxPrice,
 		arg.AfterID,

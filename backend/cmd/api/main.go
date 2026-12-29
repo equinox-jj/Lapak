@@ -59,6 +59,7 @@ var (
 		"POST /v1/auth/forgot-password":  true,
 		"POST /v1/auth/reset-password":   true,
 		"GET /v1/categories":             true,
+		"GET /v1/stores/by-slug/:slug":   true,
 		"GET /v1/products":               true,
 		"GET /v1/products/suggest":       true,
 		"GET /v1/products/:slug":         true,

@@ -48,6 +48,26 @@ func (h *Handler) ListMyStores(c *gin.Context) {
 	httpx.JSON(c.Writer, http.StatusOK, openapi.StoresResponse{Data: storeBodies(stores)})
 }
 
+func (h *Handler) GetStoreBySlug(c *gin.Context, slug string) {
+	s, err := h.service.Approved(c.Request.Context(), slug)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	// Not storeBody, which also has what only the owner and admins may see.
+	body := openapi.PublicStore{Id: s.ID.String(), Name: s.Name, Slug: s.Slug}
+	if s.Description != "" {
+		body.Description = &s.Description
+	}
+
+	if s.LogoURL != "" {
+		body.LogoUrl = &s.LogoURL
+	}
+
+	httpx.JSON(c.Writer, http.StatusOK, openapi.PublicStoreResponse{Data: body})
+}
+
 func (h *Handler) UpdateStore(c *gin.Context, storeID string) {
 	id, err := uuid.Parse(storeID)
 	if err != nil {

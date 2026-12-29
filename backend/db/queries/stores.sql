@@ -6,6 +6,9 @@ RETURNING *;
 -- name: GetStore :one
 SELECT * FROM stores WHERE id = @id;
 
+-- name: GetApprovedStore :one
+SELECT * FROM stores WHERE slug = @slug AND status = 'approved';
+
 -- name: ListUserStores :many
 -- Stores the user owns or has a role in.
 SELECT s.* FROM stores s

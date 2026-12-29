@@ -180,6 +180,7 @@ type (
 	Search struct {
 		Query        *string
 		CategorySlug *string // includes its subcategories
+		StoreSlug    *string
 		MinPrice     *int64
 		MaxPrice     *int64
 		Sort         string

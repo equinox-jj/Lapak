@@ -68,6 +68,19 @@ func (r *Repository) Get(ctx context.Context, id uuid.UUID) (Store, bool, error)
 	return toStore(row), true, nil
 }
 
+// Approved returns ErrStoreNotFound unless an approved store has this slug.
+func (r *Repository) Approved(ctx context.Context, slug string) (Store, error) {
+	row, err := r.queries.GetApprovedStore(ctx, slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Store{}, ErrStoreNotFound
+	}
+	if err != nil {
+		return Store{}, fmt.Errorf("get approved store: %w", err)
+	}
+
+	return toStore(row), nil
+}
+
 func (r *Repository) ListByUser(ctx context.Context, userID uuid.UUID) ([]Store, error) {
 	rows, err := r.queries.ListUserStores(ctx, userID)
 	if err != nil {

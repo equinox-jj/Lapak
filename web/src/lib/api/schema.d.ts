@@ -281,6 +281,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stores/by-slug/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /** An approved store. List its products with GET /v1/products?store=... */
+        get: operations["getStoreBySlug"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stores/{storeId}": {
         parameters: {
             query?: never;
@@ -1051,6 +1070,19 @@ export interface components {
             after?: {
                 [key: string]: unknown;
             };
+        };
+        PublicStoreResponse: {
+            data: components["schemas"]["PublicStore"];
+        };
+        PublicStore: {
+            /** @description UUID */
+            id: string;
+            name: string;
+            slug: string;
+            /** @description Omitted when empty */
+            description?: string;
+            /** @description Omitted when empty */
+            logoUrl?: string;
         };
         CreateStoreRequest: {
             /**
@@ -1862,6 +1894,29 @@ export interface operations {
             403: components["responses"]["Problem"];
         };
     };
+    getStoreBySlug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The store */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicStoreResponse"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
     updateStore: {
         parameters: {
             query?: never;
@@ -2174,6 +2229,8 @@ export interface operations {
                 q?: string;
                 /** @description Slug of a category. Includes its subcategories. */
                 category?: string;
+                /** @description Slug of a store */
+                store?: string;
                 /** @description Whole rupiah, compared with the lowest price of the product */
                 minPrice?: number;
                 maxPrice?: number;
