@@ -12,6 +12,24 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AdjustStockRequestReason.
+const (
+	Adjustment AdjustStockRequestReason = "adjustment"
+	Restock    AdjustStockRequestReason = "restock"
+)
+
+// Valid indicates whether the value is a known member of the AdjustStockRequestReason enum.
+func (e AdjustStockRequestReason) Valid() bool {
+	switch e {
+	case Adjustment:
+		return true
+	case Restock:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Ok HealthStatus = "ok"
@@ -162,6 +180,18 @@ type AddressResponse struct {
 type AddressesResponse struct {
 	Data []Address `json:"data"`
 }
+
+// AdjustStockRequest defines model for AdjustStockRequest.
+type AdjustStockRequest struct {
+	// Delta Units to add, or to remove when negative. Not 0.
+	Delta int `json:"delta"`
+
+	// Reason A restock only adds units
+	Reason AdjustStockRequestReason `json:"reason"`
+}
+
+// AdjustStockRequestReason A restock only adds units
+type AdjustStockRequestReason string
 
 // AdminProduct defines model for AdminProduct.
 type AdminProduct struct {
@@ -682,6 +712,40 @@ type SetProductImagesRequest struct {
 	Keys []string `json:"keys"`
 }
 
+// StockItem A variant with its stock
+type StockItem struct {
+	Attributes map[string]string `json:"attributes"`
+
+	// Available onHand less reserved
+	Available         int  `json:"available"`
+	IsActive          bool `json:"isActive"`
+	LowStockThreshold int  `json:"lowStockThreshold"`
+	OnHand            int  `json:"onHand"`
+
+	// ProductId UUID
+	ProductId   string `json:"productId"`
+	ProductName string `json:"productName"`
+
+	// Reserved Held for orders that are not paid yet
+	Reserved int    `json:"reserved"`
+	Sku      string `json:"sku"`
+
+	// VariantId UUID
+	VariantId string `json:"variantId"`
+}
+
+// StockItemResponse defines model for StockItemResponse.
+type StockItemResponse struct {
+	// Data A variant with its stock
+	Data StockItem `json:"data"`
+}
+
+// StockPageResponse defines model for StockPageResponse.
+type StockPageResponse struct {
+	Data       []StockItem `json:"data"`
+	Pagination Pagination  `json:"pagination"`
+}
+
 // Store defines model for Store.
 type Store struct {
 	Description *string `json:"description,omitempty"`
@@ -765,11 +829,12 @@ type StoreVariant struct {
 	Attributes map[string]string `json:"attributes"`
 
 	// Id UUID
-	Id          string `json:"id"`
-	IsActive    bool   `json:"isActive"`
-	Price       Money  `json:"price"`
-	Sku         string `json:"sku"`
-	WeightGrams int    `json:"weightGrams"`
+	Id                string `json:"id"`
+	IsActive          bool   `json:"isActive"`
+	LowStockThreshold int    `json:"lowStockThreshold"`
+	Price             Money  `json:"price"`
+	Sku               string `json:"sku"`
+	WeightGrams       int    `json:"weightGrams"`
 }
 
 // StoreVariantResponse defines model for StoreVariantResponse.
@@ -881,8 +946,9 @@ type UpdateStoreRequest struct {
 
 // UpdateVariantRequest defines model for UpdateVariantRequest.
 type UpdateVariantRequest struct {
-	IsActive *bool  `json:"isActive,omitempty"`
-	Price    *Money `json:"price,omitempty"`
+	IsActive          *bool  `json:"isActive,omitempty"`
+	LowStockThreshold *int   `json:"lowStockThreshold,omitempty"`
+	Price             *Money `json:"price,omitempty"`
 }
 
 // Upload defines model for Upload.
@@ -999,6 +1065,16 @@ type SuggestProductsParams struct {
 	Q string `form:"q" json:"q"`
 }
 
+// ListStockParams defines parameters for ListStock.
+type ListStockParams struct {
+	// LowStock Only variants whose available stock is at or below their threshold
+	LowStock *bool `form:"lowStock,omitempty" json:"lowStock,omitempty"`
+	Limit    *int  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListStoreProductsParams defines parameters for ListStoreProducts.
 type ListStoreProductsParams struct {
 	Status *ProductStatus `form:"status,omitempty" json:"status,omitempty"`
@@ -1061,6 +1137,9 @@ type CreateStoreJSONRequestBody = CreateStoreRequest
 
 // UpdateStoreJSONRequestBody defines body for UpdateStore for application/json ContentType.
 type UpdateStoreJSONRequestBody = UpdateStoreRequest
+
+// AdjustStockJSONRequestBody defines body for AdjustStock for application/json ContentType.
+type AdjustStockJSONRequestBody = AdjustStockRequest
 
 // CreateProductJSONRequestBody defines body for CreateProduct for application/json ContentType.
 type CreateProductJSONRequestBody = CreateProductRequest
@@ -1211,6 +1290,12 @@ type ServerInterface interface {
 	// UpdateStore Change a store. Fields that are left out stay the same.
 	// (PATCH /v1/stores/{storeId})
 	UpdateStore(c *gin.Context, storeId string)
+	// ListStock The stock of every variant, by product name
+	// (GET /v1/stores/{storeId}/inventory)
+	ListStock(c *gin.Context, storeId string, params ListStockParams)
+	// AdjustStock Add or remove units
+	// (POST /v1/stores/{storeId}/inventory/{variantId}/adjust)
+	AdjustStock(c *gin.Context, storeId string, variantId string)
 	// ListStoreProducts The store's products in every status, newest first
 	// (GET /v1/stores/{storeId}/products)
 	ListStoreProducts(c *gin.Context, storeId string, params ListStoreProductsParams)
@@ -2217,6 +2302,92 @@ func (siw *ServerInterfaceWrapper) UpdateStore(c *gin.Context) {
 	siw.Handler.UpdateStore(c, storeId)
 }
 
+// ListStock operation middleware
+func (siw *ServerInterfaceWrapper) ListStock(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListStockParams
+
+	// ------------- Optional query parameter "lowStock" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "lowStock", c.Request.URL.Query(), &params.LowStock, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter lowStock: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListStock(c, storeId, params)
+}
+
+// AdjustStock operation middleware
+func (siw *ServerInterfaceWrapper) AdjustStock(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "variantId" -------------
+	var variantId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "variantId", c.Param("variantId"), &variantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter variantId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.AdjustStock(c, storeId, variantId)
+}
+
 // ListStoreProducts operation middleware
 func (siw *ServerInterfaceWrapper) ListStoreProducts(c *gin.Context) {
 
@@ -2536,6 +2707,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/v1/stores/:storeId/products/:id/images", wrapper.SetProductImages)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/uploads", wrapper.CreateUpload)
 	router.PATCH(options.BaseURL+"/v1/stores/:storeId/variants/:id", wrapper.UpdateVariant)
+	router.GET(options.BaseURL+"/v1/stores/:storeId/inventory", wrapper.ListStock)
+	router.POST(options.BaseURL+"/v1/stores/:storeId/inventory/:variantId/adjust", wrapper.AdjustStock)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/products", wrapper.ListProducts)
 	router.GET(options.BaseURL+"/v1/products/suggest", wrapper.SuggestProducts)

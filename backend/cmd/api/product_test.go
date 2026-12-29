@@ -285,8 +285,10 @@ func TestVariants(t *testing.T) {
 
 	c.expect(c.call("PATCH", "/variants/"+second.Id, `{"isActive":false}`), 409, "CONFLICT")
 
-	c.exec(`INSERT INTO product_variants (product_id, sku, price)
-		SELECT $1::uuid, gen_random_uuid()::text, 1 FROM generate_series(1, 98)`, p.Id)
+	c.exec(`WITH added AS (
+			INSERT INTO product_variants (product_id, sku, price)
+			SELECT $1::uuid, gen_random_uuid()::text, 1 FROM generate_series(1, 98) RETURNING id
+		) INSERT INTO inventory (variant_id) SELECT id FROM added`, p.Id)
 	c.expect(c.call("POST", "/products/"+p.Id+"/variants", variantJSON(newSKU())), 409, "CONFLICT")
 }
 

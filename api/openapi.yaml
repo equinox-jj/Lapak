@@ -550,6 +550,60 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/inventory:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listStock
+      summary: The stock of every variant, by product name
+      description: Leaves out archived products.
+      tags: [Inventory]
+      x-permission: inventory:write
+      parameters:
+        - name: lowStock
+          in: query
+          description: Only variants whose available stock is at or below their threshold
+          schema: { type: boolean, default: false }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/inventory/{variantId}/adjust:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+      - { name: variantId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: adjustStock
+      summary: Add or remove units
+      description: Stock cannot go below the reserved units (INSUFFICIENT_STOCK).
+      tags: [Inventory]
+      x-permission: inventory:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdjustStockRequest" }
+      responses:
+        "200":
+          description: The new stock
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockItemResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/categories:
     get:
       operationId: listCategories
@@ -1465,6 +1519,60 @@ components:
       properties:
         price: { $ref: "#/components/schemas/Money" }
         isActive: { type: boolean }
+        lowStockThreshold: { type: integer, minimum: 0, maximum: 1000000 }
+    AdjustStockRequest:
+      type: object
+      required: [delta, reason]
+      properties:
+        delta:
+          type: integer
+          description: Units to add, or to remove when negative. Not 0.
+          minimum: -1000000
+          maximum: 1000000
+        reason:
+          type: string
+          description: A restock only adds units
+          enum: [restock, adjustment]
+    StockItemResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/StockItem" }
+    StockPageResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/StockItem" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    StockItem:
+      type: object
+      description: A variant with its stock
+      required:
+        - variantId
+        - sku
+        - attributes
+        - isActive
+        - productId
+        - productName
+        - onHand
+        - reserved
+        - available
+        - lowStockThreshold
+      properties:
+        variantId: { type: string, description: UUID }
+        sku: { type: string }
+        attributes:
+          type: object
+          additionalProperties: { type: string }
+        isActive: { type: boolean }
+        productId: { type: string, description: UUID }
+        productName: { type: string }
+        onHand: { type: integer }
+        reserved: { type: integer, description: Held for orders that are not paid yet }
+        available: { type: integer, description: onHand less reserved }
+        lowStockThreshold: { type: integer }
     ProductSort:
       type: string
       enum: [newest, price_asc, price_desc]
@@ -1615,7 +1723,7 @@ components:
         updatedAt: { type: string, format: date-time }
     StoreVariant:
       type: object
-      required: [id, sku, attributes, price, weightGrams, isActive]
+      required: [id, sku, attributes, price, weightGrams, isActive, lowStockThreshold]
       properties:
         id: { type: string, description: UUID }
         sku: { type: string }
@@ -1625,6 +1733,7 @@ components:
         price: { $ref: "#/components/schemas/Money" }
         weightGrams: { type: integer }
         isActive: { type: boolean }
+        lowStockThreshold: { type: integer }
     ProductImage:
       type: object
       required: [key, url, position]

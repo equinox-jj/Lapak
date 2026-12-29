@@ -475,6 +475,51 @@ export interface paths {
         patch: operations["updateVariant"];
         trace?: never;
     };
+    "/v1/stores/{storeId}/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The stock of every variant, by product name
+         * @description Leaves out archived products.
+         */
+        get: operations["listStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stores/{storeId}/inventory/{variantId}/adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add or remove units
+         * @description Stock cannot go below the reserved units (INSUFFICIENT_STOCK).
+         */
+        post: operations["adjustStock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/categories": {
         parameters: {
             query?: never;
@@ -1241,6 +1286,42 @@ export interface components {
         UpdateVariantRequest: {
             price?: components["schemas"]["Money"];
             isActive?: boolean;
+            lowStockThreshold?: number;
+        };
+        AdjustStockRequest: {
+            /** @description Units to add, or to remove when negative. Not 0. */
+            delta: number;
+            /**
+             * @description A restock only adds units
+             * @enum {string}
+             */
+            reason: "restock" | "adjustment";
+        };
+        StockItemResponse: {
+            data: components["schemas"]["StockItem"];
+        };
+        StockPageResponse: {
+            data: components["schemas"]["StockItem"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        /** @description A variant with its stock */
+        StockItem: {
+            /** @description UUID */
+            variantId: string;
+            sku: string;
+            attributes: {
+                [key: string]: string;
+            };
+            isActive: boolean;
+            /** @description UUID */
+            productId: string;
+            productName: string;
+            onHand: number;
+            /** @description Held for orders that are not paid yet */
+            reserved: number;
+            /** @description onHand less reserved */
+            available: number;
+            lowStockThreshold: number;
         };
         /**
          * @default newest
@@ -1373,6 +1454,7 @@ export interface components {
             price: components["schemas"]["Money"];
             weightGrams: number;
             isActive: boolean;
+            lowStockThreshold: number;
         };
         ProductImage: {
             /** @description Identifies the image when setting the list */
@@ -2192,6 +2274,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreVariantResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    listStock: {
+        parameters: {
+            query?: {
+                /** @description Only variants whose available stock is at or below their threshold */
+                lowStock?: boolean;
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockPageResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    adjustStock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustStockRequest"];
+            };
+        };
+        responses: {
+            /** @description The new stock */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockItemResponse"];
                 };
             };
             400: components["responses"]["Problem"];

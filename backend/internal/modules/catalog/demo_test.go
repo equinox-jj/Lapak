@@ -12,7 +12,7 @@ func TestDemoProducts(t *testing.T) {
 	colors := map[string]map[string]bool{}
 	soldOut := 0
 	for _, p := range products {
-		inStock := int32(0)
+		inStock := 0
 		for i, v := range p.variants {
 			if seen[v.SKU] || v.Price < 1000 || v.Price%1000 != 0 || v.WeightGrams < 1 {
 				t.Errorf("%s: got %+v", p.name, v)

@@ -43,7 +43,10 @@ WHERE id = @id
 RETURNING updated_at;
 
 -- name: ListVariants :many
-SELECT * FROM product_variants WHERE product_id = ANY(@product_ids::uuid[]) ORDER BY sku;
+SELECT sqlc.embed(v), n.low_stock_threshold
+FROM product_variants v JOIN inventory n ON n.variant_id = v.id
+WHERE v.product_id = ANY(@product_ids::uuid[])
+ORDER BY v.sku;
 
 -- name: ListImages :many
 SELECT * FROM product_images WHERE product_id = ANY(@product_ids::uuid[]) ORDER BY position, id;
@@ -84,11 +87,3 @@ UPDATE products SET status = @status, block_reason = sqlc.narg(block_reason), up
 
 -- name: HasProducts :one
 SELECT EXISTS (SELECT FROM products WHERE store_id = @store_id);
-
--- name: InsertStock :exec
--- The first stock of a new variant, with its movement.
-WITH stock AS (
-    INSERT INTO inventory (variant_id, on_hand) VALUES (@variant_id, @quantity)
-)
-INSERT INTO stock_movements (variant_id, quantity, reason)
-SELECT @variant_id, @quantity, 'restock' WHERE @quantity::int > 0;

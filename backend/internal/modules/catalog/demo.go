@@ -22,7 +22,7 @@ type demoProduct struct {
 	name     string
 	color    demoColor
 	variants []Variant
-	stock    []int32 // of each variant
+	stock    []int // of each variant
 	imageKey string
 }
 
@@ -178,12 +178,16 @@ func (s *Service) insertDemoProduct(
 	}
 
 	for i, v := range in.variants {
-		variant, err := s.repo.InsertVariant(ctx, tx, p.ID, v)
+		variant, err := s.insertVariant(ctx, tx, p.ID, v)
 		if err != nil {
 			return err
 		}
 
-		if err := s.repo.InsertStock(ctx, tx, variant.ID, in.stock[i]); err != nil {
+		if in.stock[i] == 0 {
+			continue
+		}
+
+		if err := s.stock.Restock(ctx, tx, variant.ID, in.stock[i]); err != nil {
 			return err
 		}
 	}
@@ -220,7 +224,7 @@ func makeDemoProducts(storeID uuid.UUID) []demoProduct {
 		// Steps of 5% of the item's price, in whole thousands.
 		price := item.price * int64(100+5*(style+2*material)) / 100 / 1000 * 1000
 		add := func(suffix string, attributes map[string]string, price int64) {
-			stock := int32((n*7 + len(p.variants)*5) % 13) //nolint:gosec // below 13
+			stock := (n*7 + len(p.variants)*5) % 13
 			if n%25 == 0 {
 				stock = 0 // the whole product is sold out
 			}

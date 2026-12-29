@@ -153,7 +153,7 @@ func (h *Handler) UpdateVariant(c *gin.Context, store, variant string) {
 		return
 	}
 
-	changes := VariantChanges{IsActive: req.IsActive}
+	changes := VariantChanges{IsActive: req.IsActive, LowStockThreshold: req.LowStockThreshold}
 	if req.Price != nil {
 		changes.Price = &Money{Amount: req.Price.Amount, Currency: req.Price.Currency}
 	}
@@ -271,11 +271,12 @@ func (h *Handler) productBody(p Product) openapi.StoreProduct {
 
 func variantBody(v Variant) openapi.StoreVariant {
 	return openapi.StoreVariant{
-		Id:          v.ID.String(),
-		Sku:         v.SKU,
-		Attributes:  v.Attributes,
-		Price:       moneyBody(v.Price),
-		WeightGrams: v.WeightGrams,
-		IsActive:    v.IsActive,
+		Id:                v.ID.String(),
+		Sku:               v.SKU,
+		Attributes:        v.Attributes,
+		Price:             moneyBody(v.Price),
+		WeightGrams:       v.WeightGrams,
+		IsActive:          v.IsActive,
+		LowStockThreshold: v.LowStockThreshold,
 	}
 }

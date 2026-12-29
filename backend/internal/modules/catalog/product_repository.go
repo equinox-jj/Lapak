@@ -251,16 +251,6 @@ func (r *Repository) HasProducts(ctx context.Context, tx pgx.Tx, storeID uuid.UU
 	return found, nil
 }
 
-// InsertStock gives a new variant its first stock.
-func (r *Repository) InsertStock(ctx context.Context, tx pgx.Tx, variantID uuid.UUID, quantity int32) error {
-	err := r.queries.WithTx(tx).InsertStock(ctx, db.InsertStockParams{VariantID: variantID, Quantity: quantity})
-	if err != nil {
-		return fmt.Errorf("insert stock: %w", err)
-	}
-
-	return nil
-}
-
 // UpdateMinPrice must follow every change to the variants of a product, in the
 // same transaction. The catalog filters and sorts by this price.
 func (r *Repository) UpdateMinPrice(ctx context.Context, tx pgx.Tx, productID uuid.UUID) error {
@@ -301,12 +291,13 @@ func addDetails(ctx context.Context, q *db.Queries, products []Product) error {
 	}
 
 	for _, row := range variants {
-		v, err := toVariant(row)
+		v, err := toVariant(row.ProductVariant)
 		if err != nil {
 			return err
 		}
 
-		p := byID[row.ProductID]
+		v.LowStockThreshold = int(row.LowStockThreshold)
+		p := byID[row.ProductVariant.ProductID]
 		p.Variants = append(p.Variants, v)
 	}
 
