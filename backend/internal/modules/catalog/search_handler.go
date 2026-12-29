@@ -76,7 +76,13 @@ func (h *Handler) GetProduct(c *gin.Context, slug string) {
 		Store:      storeRefBody(p.Store),
 		Variants:   make([]openapi.ProductVariant, len(p.Variants)),
 		Images:     h.imageBodies(p.Images),
+
+		RatingCount: p.Rating.Count,
 	}
+	if p.Rating.Count > 0 {
+		body.RatingAverage = &p.Rating.Average
+	}
+
 	if p.Description != "" {
 		body.Description = &p.Description
 	}

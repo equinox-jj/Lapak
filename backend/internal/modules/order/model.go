@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/review"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
@@ -121,6 +122,7 @@ type (
 		ImageKey    string // empty when there is none
 		UnitPrice   int64
 		Quantity    int
+		Review      *review.Review
 	}
 
 	// Address is the snapshot in orders.shipping_address.

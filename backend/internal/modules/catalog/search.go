@@ -91,6 +91,12 @@ func (s *Service) Listing(ctx context.Context, slug string) (ListingDetail, erro
 	return p, nil
 }
 
+// VisibleProductID returns ErrProductNotFound unless the product is visible.
+func (s *Service) VisibleProductID(ctx context.Context, slug string) (uuid.UUID, error) {
+	p, err := s.visibleProduct(ctx, slug)
+	return p.ID, err
+}
+
 // SimilarProducts returns the newest other products of the same category.
 func (s *Service) SimilarProducts(ctx context.Context, slug string) ([]Listing, error) {
 	p, err := s.visibleProduct(ctx, slug)

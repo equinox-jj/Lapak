@@ -693,6 +693,31 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/reviews/{id}/reply:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: replyToReview
+      summary: Answer a review of one of the store's products, or replace the answer
+      tags: [Review]
+      x-permission: store:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReplyToReviewRequest" }
+      responses:
+        "200":
+          description: The review with the reply
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReviewResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/cart:
     get:
       operationId: getCart
@@ -1031,6 +1056,32 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/order-items/{id}/review:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: reviewItem
+      summary: Review an item that was delivered, once
+      description: Fails with CONFLICT when the item was not delivered or already has a review.
+      tags: [Review]
+      x-permission: review:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewItemRequest" }
+      responses:
+        "201":
+          description: The review, already public
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReviewResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/notifications:
     get:
       operationId: listNotifications
@@ -1177,6 +1228,26 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProductSummariesResponse" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/products/{slug}/reviews:
+    parameters:
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listProductReviews
+      summary: Reviews of a product by its buyers, newest first
+      tags: [Review]
+      security: []
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: One page of reviews
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductReviewPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/admin/permissions:
     get:
       operationId: listPermissions
@@ -2305,6 +2376,51 @@ components:
         unitPrice: { $ref: "#/components/schemas/Money" }
         quantity: { type: integer }
         total: { $ref: "#/components/schemas/Money" }
+        review: { $ref: "#/components/schemas/Review" }
+    ReviewItemRequest:
+      type: object
+      required: [rating]
+      properties:
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, maxLength: 2000 }
+    ReplyToReviewRequest:
+      type: object
+      required: [reply]
+      properties:
+        reply: { type: string, maxLength: 2000 }
+    ReviewResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Review" }
+    Review:
+      type: object
+      description: What the buyer of an item thinks of it. Omitted from items without one.
+      required: [id, rating, createdAt]
+      properties:
+        id: { type: string, description: UUID }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, description: Omitted when empty }
+        sellerReply: { type: string, description: Omitted when there is none }
+        createdAt: { type: string, format: date-time }
+    ProductReviewPageResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/ProductReview" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    ProductReview:
+      type: object
+      required: [id, authorName, rating, createdAt]
+      properties:
+        id: { type: string, description: UUID }
+        authorName: { type: string, description: First name and initial, example: Budi S. }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, description: Omitted when empty }
+        sellerReply: { type: string, description: Omitted when there is none }
+        createdAt: { type: string, format: date-time }
     OrderAddress:
       type: object
       description: At purchase time
@@ -2502,7 +2618,7 @@ components:
         soldOut: { type: boolean }
     Product:
       type: object
-      required: [id, categoryId, name, slug, store, variants, images]
+      required: [id, categoryId, name, slug, store, variants, images, ratingCount]
       properties:
         id: { type: string, description: UUID }
         categoryId: { type: string, description: UUID }
@@ -2517,6 +2633,8 @@ components:
         images:
           type: array
           items: { $ref: "#/components/schemas/ProductImage" }
+        ratingAverage: { type: number, format: double, description: One decimal. Omitted without reviews., example: 4.6 }
+        ratingCount: { type: integer, description: How many reviews there are }
     ProductStore:
       type: object
       required: [id, name, slug]

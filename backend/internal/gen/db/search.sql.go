@@ -11,6 +11,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const getProductRating = `-- name: GetProductRating :one
+SELECT count(*) AS reviews, COALESCE(round(avg(rating), 1), 0)::float8 AS average
+FROM reviews WHERE product_id = $1
+`
+
+type GetProductRatingRow struct {
+	Reviews int64
+	Average float64
+}
+
+// The average is 0 without reviews.
+func (q *Queries) GetProductRating(ctx context.Context, productID uuid.UUID) (GetProductRatingRow, error) {
+	row := q.db.QueryRow(ctx, getProductRating, productID)
+	var i GetProductRatingRow
+	err := row.Scan(&i.Reviews, &i.Average)
+	return i, err
+}
+
 const getVisibleProduct = `-- name: GetVisibleProduct :one
 SELECT p.id, p.category_id, p.name, p.slug, p.description,
        s.id AS store_id, s.name AS store_name, s.slug AS store_slug

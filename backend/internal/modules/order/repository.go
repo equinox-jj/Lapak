@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/db"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/review"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/outbox"
 )
 
@@ -139,9 +140,33 @@ func (r *Repository) Items(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) ([
 		if err := json.Unmarshal(row.Attributes, &items[i].Attributes); err != nil {
 			return nil, fmt.Errorf("decode attributes of variant %s: %w", row.VariantID, err)
 		}
+
+		if row.ReviewID != nil {
+			items[i].Review = &review.Review{
+				ID:          *row.ReviewID,
+				Rating:      int(*row.Rating),
+				Comment:     row.Comment,
+				SellerReply: row.SellerReply,
+				CreatedAt:   *row.ReviewedAt,
+			}
+		}
 	}
 
 	return items, nil
+}
+
+// BoughtItem returns the product of an item and the status of its order. It
+// returns review.ErrItemNotFound for items of others too.
+func (r *Repository) BoughtItem(ctx context.Context, userID, itemID uuid.UUID) (uuid.UUID, Status, error) {
+	row, err := r.queries.GetBoughtItem(ctx, db.GetBoughtItemParams{ID: itemID, UserID: userID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, "", review.ErrItemNotFound
+	}
+	if err != nil {
+		return uuid.Nil, "", fmt.Errorf("get bought item: %w", err)
+	}
+
+	return row.ProductID, Status(row.Status), nil
 }
 
 // ChangesAfter returns the changes that came after one, or all after 0. The
