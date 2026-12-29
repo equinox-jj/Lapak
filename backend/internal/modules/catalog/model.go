@@ -136,6 +136,12 @@ type (
 		BeforeID *uuid.UUID // the last product of the previous page
 	}
 
+	// StoredProduct is a product with the store it belongs to.
+	StoredProduct struct {
+		Product
+		Store StoreRef
+	}
+
 	// Listing is a product in the public catalog.
 	Listing struct {
 		ID       uuid.UUID

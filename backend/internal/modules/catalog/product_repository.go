@@ -88,6 +88,54 @@ func (r *Repository) StoreProducts(
 	return products, nil
 }
 
+// AllProducts returns at most maxRows products of every store, newest first. A
+// nil query means every product.
+func (r *Repository) AllProducts(
+	ctx context.Context,
+	query *string,
+	f ProductFilter,
+	maxRows int,
+) ([]StoredProduct, error) {
+	rows, err := r.queries.ListAdminProducts(ctx, db.ListAdminProductsParams{
+		Query:    query,
+		Status:   f.Status,
+		BeforeID: f.BeforeID,
+		MaxRows:  int64(maxRows),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list all products: %w", err)
+	}
+
+	products := make([]Product, len(rows))
+	for i, row := range rows {
+		products[i] = Product{
+			ID:          row.ID,
+			CategoryID:  row.CategoryID,
+			Name:        row.Name,
+			Slug:        row.Slug,
+			Description: row.Description,
+			Status:      row.Status,
+			BlockReason: row.BlockReason,
+			CreatedAt:   row.CreatedAt,
+			UpdatedAt:   row.UpdatedAt,
+		}
+	}
+
+	if err := addDetails(ctx, r.queries, products); err != nil {
+		return nil, err
+	}
+
+	stored := make([]StoredProduct, len(rows))
+	for i, row := range rows {
+		stored[i] = StoredProduct{
+			Product: products[i],
+			Store:   StoreRef{ID: row.StoreID, Name: row.StoreName, Slug: row.StoreSlug},
+		}
+	}
+
+	return stored, nil
+}
+
 // UpdateProduct saves the category, name, description and status. It returns
 // ErrCategoryNotFound when there is no such category.
 func (r *Repository) UpdateProduct(ctx context.Context, tx pgx.Tx, p Product) (Product, error) {

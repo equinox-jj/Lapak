@@ -23,6 +23,19 @@ WHERE p.store_id = @store_id
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT @max_rows::bigint;
 
+-- name: ListAdminProducts :many
+-- Every store, newest first. The cursor is the last product of the previous page.
+SELECT p.id, p.category_id, p.name, p.slug, p.description, p.status, p.block_reason, p.created_at, p.updated_at,
+       s.id AS store_id, s.name AS store_name, s.slug AS store_slug
+FROM products p
+JOIN stores s ON s.id = p.store_id
+WHERE (sqlc.narg(query)::text IS NULL OR p.search_tsv @@ websearch_to_tsquery('simple', sqlc.narg(query)))
+  AND (sqlc.narg(status)::text IS NULL OR p.status = sqlc.narg(status))
+  AND (sqlc.narg(before_id)::uuid IS NULL
+       OR (p.created_at, p.id) < (SELECT b.created_at, b.id FROM products b WHERE b.id = sqlc.narg(before_id)))
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT @max_rows::bigint;
+
 -- name: UpdateProduct :one
 UPDATE products
 SET category_id = @category_id, name = @name, description = @description, status = @status, updated_at = now()

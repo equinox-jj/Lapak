@@ -19,8 +19,9 @@ func (h *Handler) ListStoreProducts(c *gin.Context, store string, params openapi
 		return
 	}
 
-	filter, limit, err := productQuery(params)
-	if err != nil {
+	var v validate.Fields
+	filter, limit := productQuery(&v, params.Status, params.Limit, params.Cursor)
+	if err := v.Err(); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
@@ -166,15 +167,16 @@ func (h *Handler) UpdateVariant(c *gin.Context, store, variant string) {
 	httpx.JSON(c.Writer, http.StatusOK, openapi.StoreVariantResponse{Data: variantBody(v)})
 }
 
-func productQuery(params openapi.ListStoreProductsParams) (ProductFilter, int, error) {
-	var (
-		f ProductFilter
-		v validate.Fields
-	)
-
-	limit := v.PageLimit(params.Limit)
-	if params.Status != nil {
-		status := string(*params.Status)
+func productQuery(
+	v *validate.Fields,
+	statusParam *openapi.ProductStatus,
+	limitParam *int,
+	cursor *string,
+) (ProductFilter, int) {
+	var f ProductFilter
+	limit := v.PageLimit(limitParam)
+	if statusParam != nil {
+		status := string(*statusParam)
 		switch status {
 		case statusDraft, statusActive, statusArchived, statusBlocked:
 		default:
@@ -188,8 +190,8 @@ func productQuery(params openapi.ListStoreProductsParams) (ProductFilter, int, e
 		f.Status = &status
 	}
 
-	if params.Cursor != nil {
-		id, err := uuid.Parse(*params.Cursor)
+	if cursor != nil {
+		id, err := uuid.Parse(*cursor)
 		if err != nil {
 			v.Add(apperr.Field{Name: "cursor", Code: "INVALID_FORMAT", Message: "Must be a nextCursor of this list."})
 		}
@@ -197,7 +199,7 @@ func productQuery(params openapi.ListStoreProductsParams) (ProductFilter, int, e
 		f.BeforeID = &id
 	}
 
-	return f, limit, v.Err()
+	return f, limit
 }
 
 // parseIDs reads the store and the ID of something in it.

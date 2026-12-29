@@ -680,6 +680,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Products of every store in every status, newest first */
+        get: operations["listAdminProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/products/{id}/block": {
         parameters: {
             query?: never;
@@ -1083,6 +1100,14 @@ export interface components {
         ReviewStoreRequest: {
             /** @description Required to reject or suspend. The owner can read it. */
             reason?: string;
+        };
+        AdminProductPageResponse: {
+            data: components["schemas"]["AdminProduct"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        AdminProduct: {
+            product: components["schemas"]["StoreProduct"];
+            store: components["schemas"]["ProductStore"];
         };
         BlockProductRequest: {
             /** @description The seller can read it */
@@ -2518,6 +2543,37 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    listAdminProducts: {
+        parameters: {
+            query?: {
+                /** @description Words in the name or description */
+                q?: string;
+                status?: components["schemas"]["ProductStatus"];
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductPageResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
         };
     };

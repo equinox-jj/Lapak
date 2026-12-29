@@ -163,6 +163,19 @@ type AddressesResponse struct {
 	Data []Address `json:"data"`
 }
 
+// AdminProduct defines model for AdminProduct.
+type AdminProduct struct {
+	// Product A product as its seller sees it
+	Product StoreProduct `json:"product"`
+	Store   ProductStore `json:"store"`
+}
+
+// AdminProductPageResponse defines model for AdminProductPageResponse.
+type AdminProductPageResponse struct {
+	Data       []AdminProduct `json:"data"`
+	Pagination Pagination     `json:"pagination"`
+}
+
 // AssignRoleRequest defines model for AssignRoleRequest.
 type AssignRoleRequest struct {
 	// RoleId UUID
@@ -921,6 +934,17 @@ type ListAuditLogsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListAdminProductsParams defines parameters for ListAdminProducts.
+type ListAdminProductsParams struct {
+	// Q Words in the name or description
+	Q      *string        `form:"q,omitempty" json:"q,omitempty"`
+	Status *ProductStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int           `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListStoresParams defines parameters for ListStores.
 type ListStoresParams struct {
 	Status *StoreStatus `form:"status,omitempty" json:"status,omitempty"`
@@ -1057,6 +1081,9 @@ type ServerInterface interface {
 	// ListPermissions Every permission a role can have
 	// (GET /v1/admin/permissions)
 	ListPermissions(c *gin.Context)
+	// ListAdminProducts Products of every store in every status, newest first
+	// (GET /v1/admin/products)
+	ListAdminProducts(c *gin.Context, params ListAdminProductsParams)
 	// BlockProduct Take a product out of the catalog
 	// (POST /v1/admin/products/{id}/block)
 	BlockProduct(c *gin.Context, id string)
@@ -1345,6 +1372,57 @@ func (siw *ServerInterfaceWrapper) ListPermissions(c *gin.Context) {
 	}
 
 	siw.Handler.ListPermissions(c)
+}
+
+// ListAdminProducts operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminProducts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAdminProductsParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", c.Request.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter q: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListAdminProducts(c, params)
 }
 
 // BlockProduct operation middleware
@@ -2414,6 +2492,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.DELETE(options.BaseURL+"/v1/admin/users/:id/roles/:assignmentId", wrapper.RemoveRole)
 	router.GET(options.BaseURL+"/v1/admin/stores", wrapper.ListStores)
 	router.POST(options.BaseURL+"/v1/admin/stores/:id/:action", wrapper.ReviewStore)
+	router.GET(options.BaseURL+"/v1/admin/products", wrapper.ListAdminProducts)
 	router.POST(options.BaseURL+"/v1/admin/products/:id/block", wrapper.BlockProduct)
 	router.POST(options.BaseURL+"/v1/admin/products/:id/unblock", wrapper.UnblockProduct)
 	router.POST(options.BaseURL+"/v1/admin/categories", wrapper.CreateCategory)

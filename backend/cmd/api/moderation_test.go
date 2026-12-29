@@ -3,12 +3,15 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 )
 
 func (c roleClient) block(productID, reason string) *httptest.ResponseRecorder {
@@ -60,6 +63,68 @@ func TestBlockProduct(t *testing.T) {
 	if before, after := *log[1].Changes.Before, *log[1].Changes.After; before["status"] != "active" ||
 		after["status"] != "blocked" || after["reason"] != "Fake\nbrand" {
 		t.Errorf("before %v, after %v", before, after)
+	}
+}
+
+func (c roleClient) allProducts(query string) openapi.AdminProductPageResponse {
+	c.t.Helper()
+	w := c.send("GET", "/v1/admin/products?"+query, c.token, "")
+	c.expect(w, 200, "")
+
+	var res openapi.AdminProductPageResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+		c.t.Fatal(err)
+	}
+
+	if res.Data == nil {
+		c.t.Error("the list is null")
+	}
+
+	return res
+}
+
+func TestListAdminProducts(t *testing.T) {
+	first, second, admin := newSellerClient(t), newSellerClient(t), newRoleClient(t, "admin")
+	word := newWord()
+	draft := first.addProduct("Draft " + word)
+	active := second.publish("Active "+word, 1)
+	blocked := first.publish("Blocked "+word, 1)
+	admin.expect(admin.block(blocked.Id, "Fake"), 204, "")
+	second.setStoreStatus(second.storeID, "suspended") // still listed
+
+	page := admin.allProducts("limit=2&q=" + word)
+	if len(page.Data) != 2 || page.Data[0].Product.Id != blocked.Id || page.Data[1].Product.Id != active.Id ||
+		!page.Pagination.HasMore {
+		t.Fatalf("got %+v", page)
+	}
+
+	if got := page.Data[0]; got.Store.Id != first.storeID || *got.Product.BlockReason != "Fake" ||
+		len(got.Product.Variants) != 1 || len(got.Product.Images) != 1 {
+		t.Errorf("got %+v", got)
+	}
+
+	if got := page.Data[1]; got.Store.Id != second.storeID || got.Product.BlockReason != nil {
+		t.Errorf("got %+v", got)
+	}
+
+	last := admin.allProducts("limit=2&q=" + word + "&cursor=" + *page.Pagination.NextCursor)
+	if len(last.Data) != 1 || last.Data[0].Product.Id != draft.Id || last.Pagination.HasMore {
+		t.Errorf("got %+v", last)
+	}
+
+	if got := admin.allProducts("status=blocked&q=" + word).Data; len(got) != 1 || got[0].Product.Id != blocked.Id {
+		t.Errorf("got %+v", got)
+	}
+
+	admin.allProducts("q=nothing-" + word)
+	if len(admin.allProducts("").Data) == 0 {
+		t.Error("nothing without a filter")
+	}
+
+	w := admin.send("GET", "/v1/admin/products?q=%00&status=x&limit=0&cursor=x", admin.token, "")
+	admin.expect(w, 422, "VALIDATION_ERROR")
+	if n := strings.Count(w.Body.String(), `"field"`); n != 4 {
+		t.Errorf("%d fields: %s", n, w.Body)
 	}
 }
 
