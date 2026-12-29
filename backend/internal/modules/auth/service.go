@@ -68,8 +68,8 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 // EnsureAccount returns the active account with these credentials, creating it
 // with a verified email if the address is free. It is for the operator's own
 // settings, not for requests.
-func (s *Service) EnsureAccount(ctx context.Context, email, password string) (uuid.UUID, error) {
-	in := RegisterInput{Email: strings.TrimSpace(email), Password: password, FullName: "Admin"}
+func (s *Service) EnsureAccount(ctx context.Context, email, password, fullName string) (uuid.UUID, error) {
+	in := RegisterInput{Email: strings.TrimSpace(email), Password: password, FullName: fullName}
 	if err := in.validate(); err != nil {
 		return uuid.UUID{}, err
 	}

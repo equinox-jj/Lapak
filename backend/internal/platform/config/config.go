@@ -33,6 +33,10 @@ type Config struct {
 	// The first admin, created when there is none. Empty skips it.
 	AdminEmail    string
 	AdminPassword string
+
+	// The owner of an approved demo store, created when missing. Empty skips it.
+	DemoSellerEmail    string
+	DemoSellerPassword string
 }
 
 func Load() (Config, error) {
@@ -46,6 +50,9 @@ func Load() (Config, error) {
 		WebURL:        os.Getenv("WEB_URL"),
 		AdminEmail:    os.Getenv("ADMIN_EMAIL"),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
+
+		DemoSellerEmail:    os.Getenv("DEMO_SELLER_EMAIL"),
+		DemoSellerPassword: os.Getenv("DEMO_SELLER_PASSWORD"),
 	}
 
 	var errs []error

@@ -12,7 +12,11 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
-const maxReasonLen = 500
+const (
+	maxReasonLen = 500
+
+	actionApprove = "approve"
+)
 
 // transition is what an admin action does to a store.
 type transition struct {
@@ -21,10 +25,10 @@ type transition struct {
 }
 
 var transitions = map[string]transition{
-	"approve":   {from: statusPending, to: statusApproved},
-	"reject":    {from: statusPending, to: statusRejected, needsReason: true},
-	"suspend":   {from: statusApproved, to: statusSuspended, needsReason: true},
-	"reinstate": {from: statusSuspended, to: statusApproved},
+	actionApprove: {from: statusPending, to: statusApproved},
+	"reject":      {from: statusPending, to: statusRejected, needsReason: true},
+	"suspend":     {from: statusApproved, to: statusSuspended, needsReason: true},
+	"reinstate":   {from: statusSuspended, to: statusApproved},
 }
 
 // List returns one page of all stores and whether there are more.
@@ -70,42 +74,60 @@ func (s *Service) Review(ctx context.Context, actorID, id uuid.UUID, action, rea
 	}
 
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var changed bool
-		store, changed, err = s.repo.SetStatus(ctx, tx, id, t.from, t.to, reason)
-		if err != nil {
-			return err
-		}
-
-		if !changed {
-			return ErrWrongStatus
-		}
-
-		if action == "approve" {
-			if err := s.access.GrantSeller(ctx, tx, actorID, store.OwnerID, id); err != nil {
-				return err
-			}
-		}
-
-		after := map[string]any{"status": t.to}
-		if reason != "" {
-			after["reason"] = reason
-		}
-
-		return audit.Write(ctx, tx, audit.Entry{
-			ActorID:    &actorID,
-			Action:     "store." + action,
-			EntityType: "store",
-			EntityID:   id.String(),
-			Before:     map[string]any{"status": t.from},
-			After:      after,
-		})
+		store, err = s.review(ctx, tx, &actorID, id, action, reason)
+		return err
 	})
 	if err != nil {
 		return Store{}, err
 	}
 
-	if action == "approve" {
+	if action == actionApprove {
 		s.access.ClearCache(ctx)
+	}
+
+	return store, nil
+}
+
+// review changes the status, grants the seller role on approval and writes the
+// audit entry. A nil actor is the system. The action must be a known one.
+func (s *Service) review(
+	ctx context.Context,
+	tx pgx.Tx,
+	actorID *uuid.UUID,
+	id uuid.UUID,
+	action, reason string,
+) (Store, error) {
+	t := transitions[action]
+	store, changed, err := s.repo.SetStatus(ctx, tx, id, t.from, t.to, reason)
+	if err != nil {
+		return Store{}, err
+	}
+
+	if !changed {
+		return Store{}, ErrWrongStatus
+	}
+
+	if action == actionApprove {
+		if err := s.access.GrantSeller(ctx, tx, actorID, store.OwnerID, id); err != nil {
+			return Store{}, err
+		}
+	}
+
+	after := map[string]any{"status": t.to}
+	if reason != "" {
+		after["reason"] = reason
+	}
+
+	err = audit.Write(ctx, tx, audit.Entry{
+		ActorID:    actorID,
+		Action:     "store." + action,
+		EntityType: "store",
+		EntityID:   id.String(),
+		Before:     map[string]any{"status": t.from},
+		After:      after,
+	})
+	if err != nil {
+		return Store{}, err
 	}
 
 	return store, nil

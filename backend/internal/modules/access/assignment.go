@@ -79,15 +79,21 @@ func (s *Service) AssignRole(ctx context.Context, actorID uuid.UUID, a Assignmen
 }
 
 // GrantSeller gives a user the seller role for a store, in the transaction that
-// approves the store (BR-CAT-2). Call ClearCache after the commit.
-func (s *Service) GrantSeller(ctx context.Context, tx pgx.Tx, actorID, userID, storeID uuid.UUID) error {
+// approves the store (BR-CAT-2). Call ClearCache after the commit. A nil actor is
+// the system.
+func (s *Service) GrantSeller(
+	ctx context.Context,
+	tx pgx.Tx,
+	actorID *uuid.UUID,
+	userID, storeID uuid.UUID,
+) error {
 	added, err := s.repo.AssignSeller(ctx, tx, userID, storeID)
 	if err != nil || !added {
 		return err
 	}
 
 	return audit.Write(ctx, tx, audit.Entry{
-		ActorID:    &actorID,
+		ActorID:    actorID,
 		Action:     "user.assign_role",
 		EntityType: "user",
 		EntityID:   userID.String(),
