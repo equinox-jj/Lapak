@@ -3,12 +3,16 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,9 +20,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
+
+	"github.com/equinox-jj/Lapak/backend/internal/paysandbox"
 )
 
 const mailAPI = "http://localhost:8026/api/v1" // the mail service in docker-compose.yml
+
+const paymentSecret = "payment-secret-for-the-integration-tests"
+
+func TestMain(m *testing.M) {
+	_ = os.Setenv("PAYMENT_SECRET", paymentSecret)
+	_ = os.Setenv("PAYMENT_URL", "http://127.0.0.1:1") // nothing answers
+	os.Exit(m.Run())
+}
 
 func TestSendsAccountEmails(t *testing.T) {
 	var pool *pgxpool.Pool
@@ -137,4 +151,78 @@ func TestRunsJobs(t *testing.T) {
 	}
 
 	t.Errorf("checkout is %s, keys are %q", status, keys)
+}
+
+func TestSendsRefunds(t *testing.T) {
+	var refunds sync.Map // amount by refund ID, as the provider got it
+	sandbox := paysandbox.New(paysandbox.Config{Secret: paymentSecret})
+	t.Cleanup(sandbox.Close)
+
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+
+		var refund paysandbox.RefundRequest
+		if err := json.Unmarshal(body, &refund); err != nil || r.URL.Path != "/refunds" {
+			t.Errorf("got %s %s", r.URL, body)
+		}
+
+		refunds.Store(refund.ID, refund)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		sandbox.ServeHTTP(w, r) // checks the signature
+	}))
+	t.Cleanup(provider.Close)
+	t.Setenv("PAYMENT_URL", provider.URL)
+
+	var pool *pgxpool.Pool
+	app := fxtest.New(t, options(), fx.Populate(&pool))
+	app.RequireStart()
+	t.Cleanup(func() { app.RequireStop() })
+
+	var id string
+	err := pool.QueryRow(t.Context(), `
+		WITH u AS (
+			INSERT INTO users (email, full_name) VALUES (gen_random_uuid() || '@example.com', 'Budi') RETURNING id
+		), s AS (
+			INSERT INTO stores (owner_id, name, slug) SELECT id, 'Toko', gen_random_uuid()::text FROM u RETURNING id
+		), c AS (
+			INSERT INTO checkouts (user_id, status, total, expires_at)
+			SELECT id, 'expired', 700, now() FROM u RETURNING id
+		), o AS (
+			INSERT INTO orders (checkout_id, store_id, order_number, status, shipping_address, subtotal, total)
+			SELECT c.id, s.id, gen_random_uuid()::text, 'cancelled', '{}', 700, 700 FROM c, s RETURNING id
+		), p AS (
+			INSERT INTO payments (checkout_id, provider, provider_ref, amount, status)
+			SELECT id, 'sandbox', 'pay_' || id, 700, 'refunded' FROM c RETURNING id
+		)
+		INSERT INTO refunds (payment_id, order_id, amount) SELECT p.id, o.id, 700 FROM p, o RETURNING id`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = pool.Exec(t.Context(), `INSERT INTO outbox_events (topic, payload)
+		VALUES ('payment.refund_requested', jsonb_build_object('refundId', $1::text))`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var status string
+	for deadline := time.Now().Add(10 * time.Second); status != "succeeded"; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("refund is %s", status)
+		}
+
+		err := pool.QueryRow(t.Context(), `SELECT status FROM refunds WHERE id = $1::uuid`, id).Scan(&status)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, _ := refunds.Load(id)
+	refund, _ := got.(paysandbox.RefundRequest)
+	if refund.Amount != 700 || !strings.HasPrefix(refund.PaymentID, "pay_") {
+		t.Errorf("the provider got %+v", got)
+	}
 }

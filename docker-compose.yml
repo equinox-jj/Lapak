@@ -3,6 +3,9 @@ name: lapak
 x-backend-env: &backend-env
   DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
   REDIS_URL: redis://redis:6379/0
+  WEB_URL: ${WEB_URL}
+  PAYMENT_URL: http://payments:8080
+  PAYMENT_SECRET: ${PAYMENT_SECRET}
 
 services:
   api:
@@ -40,10 +43,18 @@ services:
       <<: *backend-env
       SMTP_URL: smtp://mail:1025
       MAIL_FROM: ${MAIL_FROM}
-      WEB_URL: ${WEB_URL}
     stop_grace_period: 35s
     restart: unless-stopped
     depends_on: *backend-deps
+
+  payments: # a pretend payment provider; no real money moves
+    build: { context: backend, target: paysandbox }
+    environment:
+      PAYMENT_SECRET: ${PAYMENT_SECRET}
+      PAYMENT_PUBLIC_URL: ${PAYMENT_PUBLIC_URL:-http://localhost:9300}
+      PAYMENT_WEBHOOK_URL: http://api:8080/v1/webhooks/payments/sandbox
+    ports: ["127.0.0.1:9300:8080"]
+    restart: unless-stopped
 
   migrate:
     build: { context: backend, target: migrate }

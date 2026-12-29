@@ -13,6 +13,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/cart"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/outbox"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
@@ -26,12 +27,14 @@ type (
 	// Carts is the part of the cart module that checkout needs.
 	Carts interface {
 		UserCart(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (cart.Cart, error)
+		RemoveBought(ctx context.Context, tx pgx.Tx, userID uuid.UUID, items []inventory.Item) error
 	}
 
 	// Stock is the part of the inventory module that checkout needs.
 	Stock interface {
 		Reserve(ctx context.Context, tx pgx.Tx, items []inventory.Item) error
 		Release(ctx context.Context, tx pgx.Tx, items []inventory.Item) error
+		Consume(ctx context.Context, tx pgx.Tx, refID uuid.UUID, items []inventory.Item) error
 	}
 
 	Service struct {
@@ -112,6 +115,32 @@ func (s *Service) Checkout(ctx context.Context, userID, id uuid.UUID) (Checkout,
 	}
 
 	return found, nil
+}
+
+// Lock is for other modules, in their transaction. It returns ErrCheckoutNotFound
+// for checkouts of other users too.
+func (s *Service) Lock(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID) (Locked, error) {
+	return s.repo.Lock(ctx, tx, userID, id)
+}
+
+// MarkPaid ends a checkout that is locked and pending. Its orders are paid, the
+// stock is sold (BR-INV-4) and the user's cart loses what was bought.
+func (s *Service) MarkPaid(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID) error {
+	items, err := s.repo.End(ctx, tx, id, paid, nil)
+	if err != nil {
+		return err
+	}
+
+	if err := s.carts.RemoveBought(ctx, tx, userID, items); err != nil {
+		return err
+	}
+
+	if err := outbox.Write(ctx, tx, TopicPaid, Event{CheckoutID: id, UserID: userID}); err != nil {
+		return err
+	}
+
+	// Last, because it makes buyers of the same items wait, as in Create.
+	return s.stock.Consume(ctx, tx, id, items)
 }
 
 // quote checks everything that a checkout needs, and returns the address too.

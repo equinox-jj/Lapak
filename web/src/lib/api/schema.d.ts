@@ -661,6 +661,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/checkouts/{id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start paying for a checkout
+         * @description Send the customer to paymentUrl. The payment page then returns them to /checkout/{id} of the web app, which says nothing about the result: read the checkout until it is paid. After PAYMENT_PROVIDER_ERROR, send the same request again. A failed payment needs a new Idempotency-Key.
+         */
+        post: operations["payCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/webhooks/payments/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A payment provider reports a result
+         * @description Each provider has its own body and signature header. An event that arrives again changes nothing.
+         */
+        post: operations["receivePaymentWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/categories": {
         parameters: {
             query?: never;
@@ -1542,6 +1586,31 @@ export interface components {
             expiresAt: string;
             /** @description One per store, by store name */
             orders: components["schemas"]["CheckoutOrder"][];
+        };
+        /** @enum {string} */
+        PaymentMethod: "qris" | "bank_transfer" | "ewallet";
+        PayCheckoutRequest: {
+            method: components["schemas"]["PaymentMethod"];
+        };
+        PaymentResponse: {
+            data: components["schemas"]["Payment"];
+        };
+        Payment: {
+            /** @description UUID */
+            paymentId: string;
+            status: components["schemas"]["PaymentStatus"];
+            /** @description The page of the provider */
+            paymentUrl: string;
+        };
+        /**
+         * @description refunded means that the money came too late or twice and goes back
+         * @enum {string}
+         */
+        PaymentStatus: "pending" | "succeeded" | "failed" | "expired" | "refunded";
+        WebhookResponse: {
+            data: {
+                received: boolean;
+            };
         };
         CheckoutOrder: {
             /** @description UUID */
@@ -2847,6 +2916,71 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    payCheckout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID that the client makes for each attempt and sends again when it retries. For 24 hours, the same key and body give the first response again. The same key with another request fails with IDEMPOTENCY_MISMATCH. A request that failed can be corrected and sent with the same key. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayCheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Where to pay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
+        };
+    };
+    receivePaymentWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Received, so the provider need not send it again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     listCategories: {

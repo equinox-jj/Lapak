@@ -17,10 +17,15 @@ import (
 // Needs DATABASE_URL (migrated) and REDIS_URL; see `make test-integration`.
 // TestMain keeps the accounts of a local .env out of the tests, which make their own.
 func TestMain(m *testing.M) {
+	_ = os.Setenv("WEB_URL", "http://web.test")
+	_ = os.Setenv("PAYMENT_SECRET", paymentSecret)
+	_ = os.Setenv("PAYMENT_URL", "http://127.0.0.1:1") // nothing answers
 	_ = os.Unsetenv("ADMIN_EMAIL")
 	_ = os.Unsetenv("DEMO_SELLER_EMAIL")
 	os.Exit(m.Run())
 }
+
+const paymentSecret = "payment-secret-for-the-integration-tests"
 
 func TestAPISmoke(t *testing.T) {
 	check := startAPI(t)

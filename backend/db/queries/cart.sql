@@ -53,6 +53,17 @@ DELETE FROM cart_items i USING carts c
 WHERE c.id = i.cart_id AND i.variant_id = @variant_id
   AND (c.user_id = sqlc.narg(user_id) OR c.guest_token = sqlc.narg(guest_token));
 
+-- name: DeleteBoughtCartItems :exec
+-- Each array has one entry per variant.
+DELETE FROM cart_items i
+USING (SELECT unnest(@variant_ids::uuid[]) AS variant_id, unnest(@quantities::bigint[]) AS quantity) b
+WHERE i.cart_id = @cart_id AND i.variant_id = b.variant_id AND i.quantity <= b.quantity;
+
+-- name: SubtractBoughtCartItems :exec
+UPDATE cart_items i SET quantity = i.quantity - b.quantity
+FROM (SELECT unnest(@variant_ids::uuid[]) AS variant_id, unnest(@quantities::bigint[]) AS quantity) b
+WHERE i.cart_id = @cart_id AND i.variant_id = b.variant_id AND i.quantity > b.quantity;
+
 -- name: LockExistingGuestCart :one
 SELECT id FROM carts WHERE guest_token = @guest_token::text FOR UPDATE;
 

@@ -27,6 +27,24 @@ func (q *Queries) CountOtherCartItems(ctx context.Context, arg CountOtherCartIte
 	return count, err
 }
 
+const deleteBoughtCartItems = `-- name: DeleteBoughtCartItems :exec
+DELETE FROM cart_items i
+USING (SELECT unnest($1::uuid[]) AS variant_id, unnest($2::bigint[]) AS quantity) b
+WHERE i.cart_id = $3 AND i.variant_id = b.variant_id AND i.quantity <= b.quantity
+`
+
+type DeleteBoughtCartItemsParams struct {
+	VariantIds []uuid.UUID
+	Quantities []int64
+	CartID     uuid.UUID
+}
+
+// Each array has one entry per variant.
+func (q *Queries) DeleteBoughtCartItems(ctx context.Context, arg DeleteBoughtCartItemsParams) error {
+	_, err := q.db.Exec(ctx, deleteBoughtCartItems, arg.VariantIds, arg.Quantities, arg.CartID)
+	return err
+}
+
 const deleteCart = `-- name: DeleteCart :exec
 DELETE FROM carts WHERE id = $1
 `
@@ -274,5 +292,22 @@ type SetCartItemParams struct {
 
 func (q *Queries) SetCartItem(ctx context.Context, arg SetCartItemParams) error {
 	_, err := q.db.Exec(ctx, setCartItem, arg.CartID, arg.VariantID, arg.Quantity)
+	return err
+}
+
+const subtractBoughtCartItems = `-- name: SubtractBoughtCartItems :exec
+UPDATE cart_items i SET quantity = i.quantity - b.quantity
+FROM (SELECT unnest($2::uuid[]) AS variant_id, unnest($3::bigint[]) AS quantity) b
+WHERE i.cart_id = $1 AND i.variant_id = b.variant_id AND i.quantity > b.quantity
+`
+
+type SubtractBoughtCartItemsParams struct {
+	CartID     uuid.UUID
+	VariantIds []uuid.UUID
+	Quantities []int64
+}
+
+func (q *Queries) SubtractBoughtCartItems(ctx context.Context, arg SubtractBoughtCartItemsParams) error {
+	_, err := q.db.Exec(ctx, subtractBoughtCartItems, arg.CartID, arg.VariantIds, arg.Quantities)
 	return err
 }

@@ -777,6 +777,63 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/checkouts/{id}/pay:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: payCheckout
+      summary: Start paying for a checkout
+      description: >-
+        Send the customer to paymentUrl. The payment page then returns them to /checkout/{id} of the
+        web app, which says nothing about the result: read the checkout until it is paid. After
+        PAYMENT_PROVIDER_ERROR, send the same request again. A failed payment needs a new
+        Idempotency-Key.
+      tags: [Payment]
+      x-permission: order:create
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PayCheckoutRequest" }
+      responses:
+        "200":
+          description: Where to pay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
+  /v1/webhooks/payments/{provider}:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string, example: sandbox } }
+    post:
+      operationId: receivePaymentWebhook
+      summary: A payment provider reports a result
+      description: >-
+        Each provider has its own body and signature header. An event that arrives again changes nothing.
+      tags: [Payment]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: Received, so the provider need not send it again
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/categories:
     get:
       operationId: listCategories
@@ -1870,6 +1927,39 @@ components:
           type: array
           description: One per store, by store name
           items: { $ref: "#/components/schemas/CheckoutOrder" }
+    PaymentMethod:
+      type: string
+      enum: [qris, bank_transfer, ewallet]
+    PayCheckoutRequest:
+      type: object
+      required: [method]
+      properties:
+        method: { $ref: "#/components/schemas/PaymentMethod" }
+    PaymentResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Payment" }
+    Payment:
+      type: object
+      required: [paymentId, status, paymentUrl]
+      properties:
+        paymentId: { type: string, description: UUID }
+        status: { $ref: "#/components/schemas/PaymentStatus" }
+        paymentUrl: { type: string, description: The page of the provider }
+    PaymentStatus:
+      type: string
+      description: refunded means that the money came too late or twice and goes back
+      enum: [pending, succeeded, failed, expired, refunded]
+    WebhookResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [received]
+          properties:
+            received: { type: boolean }
     CheckoutOrder:
       type: object
       required: [id, orderNumber, status, store, shippingService, subtotal, shippingFee, discount, total]

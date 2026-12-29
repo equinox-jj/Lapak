@@ -95,18 +95,18 @@ func (r *Repository) Insert(
 	return id, nil
 }
 
-// Lock returns the status of the user's checkout. No other transaction can change
-// the checkout until this one ends.
-func (r *Repository) Lock(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID) (string, error) {
-	status, err := db.New(tx).LockCheckout(ctx, db.LockCheckoutParams{ID: id, UserID: userID})
+// Lock returns the user's checkout. No other transaction can change it until this
+// one ends.
+func (r *Repository) Lock(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID) (Locked, error) {
+	row, err := db.New(tx).LockCheckout(ctx, db.LockCheckoutParams{ID: id, UserID: userID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrCheckoutNotFound
+		return Locked{}, ErrCheckoutNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("lock checkout: %w", err)
+		return Locked{}, fmt.Errorf("lock checkout: %w", err)
 	}
 
-	return status, nil
+	return Locked{Status: row.Status, Total: row.Total, IsLate: row.IsLate}, nil
 }
 
 // LockExpired returns an unpaid checkout whose time is up and its user, or zero
@@ -123,33 +123,34 @@ func (r *Repository) LockExpired(ctx context.Context, tx pgx.Tx, skip []uuid.UUI
 	return row.ID, row.UserID, nil
 }
 
-// End gives a locked checkout its last status and cancels its orders. It returns
-// the units that were still reserved, for the caller to release.
+// End gives a locked checkout, its orders and its reservations their next status.
+// It returns the units that were still reserved, for the caller to release or
+// consume. changedBy is nil when the system does it.
 func (r *Repository) End(
 	ctx context.Context,
 	tx pgx.Tx,
 	id uuid.UUID,
-	status string,
+	to ending,
 	changedBy *uuid.UUID,
-	note string,
 ) ([]inventory.Item, error) {
 	q := db.New(tx)
-	if err := q.CloseCheckout(ctx, db.CloseCheckoutParams{ID: id, Status: status}); err != nil {
+	if err := q.CloseCheckout(ctx, db.CloseCheckoutParams{ID: id, Status: to.checkout}); err != nil {
 		return nil, fmt.Errorf("close checkout: %w", err)
 	}
 
-	if err := q.CancelCheckoutOrders(ctx, id); err != nil {
-		return nil, fmt.Errorf("cancel orders: %w", err)
+	err := q.CloseCheckoutOrders(ctx, db.CloseCheckoutOrdersParams{CheckoutID: id, Status: to.orders})
+	if err != nil {
+		return nil, fmt.Errorf("close orders: %w", err)
 	}
 
-	err := q.LogCheckoutOrders(ctx, db.LogCheckoutOrdersParams{CheckoutID: id, ChangedBy: changedBy, Note: &note})
+	err = q.LogCheckoutOrders(ctx, db.LogCheckoutOrdersParams{CheckoutID: id, ChangedBy: changedBy, Note: &to.note})
 	if err != nil {
 		return nil, fmt.Errorf("log order status: %w", err)
 	}
 
-	rows, err := q.ReleaseReservations(ctx, id)
+	rows, err := q.CloseReservations(ctx, db.CloseReservationsParams{CheckoutID: id, Status: to.reservations})
 	if err != nil {
-		return nil, fmt.Errorf("release reservations: %w", err)
+		return nil, fmt.Errorf("close reservations: %w", err)
 	}
 
 	items := make([]inventory.Item, len(rows))

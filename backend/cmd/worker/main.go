@@ -9,6 +9,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/checkout"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/payment"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/idempotency"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/mailer"
@@ -28,6 +29,7 @@ func options() fx.Option {
 		auth.WorkerModule,
 		inventory.WorkerModule,
 		checkout.WorkerModule,
+		payment.WorkerModule,
 		idempotency.WorkerModule,
 		fx.Provide(func(s *inventory.Service) checkout.Stock { return s }),
 		outbox.Module,

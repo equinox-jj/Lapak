@@ -36,7 +36,12 @@ type Config struct {
 	StorageAccessKey string
 	StorageSecretKey string
 
-	// WebURL starts the links in emails.
+	// Only payment uses these, so it reports them when they are missing. The
+	// secret signs requests to the provider and its webhooks.
+	PaymentURL    string
+	PaymentSecret string
+
+	// WebURL starts the links in emails and the page to return to after paying.
 	WebURL string
 
 	// The first admin, created when there is none. Empty skips it.
@@ -66,6 +71,9 @@ func Load() (Config, error) {
 		StorageRegion:    or(os.Getenv("STORAGE_REGION"), "us-east-1"),
 		StorageAccessKey: os.Getenv("STORAGE_ACCESS_KEY"),
 		StorageSecretKey: os.Getenv("STORAGE_SECRET_KEY"),
+
+		PaymentURL:    os.Getenv("PAYMENT_URL"),
+		PaymentSecret: os.Getenv("PAYMENT_SECRET"),
 
 		DemoSellerEmail:    os.Getenv("DEMO_SELLER_EMAIL"),
 		DemoSellerPassword: os.Getenv("DEMO_SELLER_PASSWORD"),

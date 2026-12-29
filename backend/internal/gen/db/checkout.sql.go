@@ -12,15 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const cancelCheckoutOrders = `-- name: CancelCheckoutOrders :exec
-UPDATE orders SET status = 'cancelled' WHERE checkout_id = $1 AND status = 'awaiting_payment'
-`
-
-func (q *Queries) CancelCheckoutOrders(ctx context.Context, checkoutID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, cancelCheckoutOrders, checkoutID)
-	return err
-}
-
 const closeCheckout = `-- name: CloseCheckout :exec
 UPDATE checkouts SET status = $1 WHERE id = $2
 `
@@ -33,6 +24,55 @@ type CloseCheckoutParams struct {
 func (q *Queries) CloseCheckout(ctx context.Context, arg CloseCheckoutParams) error {
 	_, err := q.db.Exec(ctx, closeCheckout, arg.Status, arg.ID)
 	return err
+}
+
+const closeCheckoutOrders = `-- name: CloseCheckoutOrders :exec
+UPDATE orders SET status = $1 WHERE checkout_id = $2 AND status = 'awaiting_payment'
+`
+
+type CloseCheckoutOrdersParams struct {
+	Status     string
+	CheckoutID uuid.UUID
+}
+
+func (q *Queries) CloseCheckoutOrders(ctx context.Context, arg CloseCheckoutOrdersParams) error {
+	_, err := q.db.Exec(ctx, closeCheckoutOrders, arg.Status, arg.CheckoutID)
+	return err
+}
+
+const closeReservations = `-- name: CloseReservations :many
+UPDATE stock_reservations SET status = $1 WHERE checkout_id = $2 AND status = 'active'
+RETURNING variant_id, quantity
+`
+
+type CloseReservationsParams struct {
+	Status     string
+	CheckoutID uuid.UUID
+}
+
+type CloseReservationsRow struct {
+	VariantID uuid.UUID
+	Quantity  int32
+}
+
+func (q *Queries) CloseReservations(ctx context.Context, arg CloseReservationsParams) ([]CloseReservationsRow, error) {
+	rows, err := q.db.Query(ctx, closeReservations, arg.Status, arg.CheckoutID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CloseReservationsRow{}
+	for rows.Next() {
+		var i CloseReservationsRow
+		if err := rows.Scan(&i.VariantID, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getCheckout = `-- name: GetCheckout :one
@@ -214,7 +254,9 @@ func (q *Queries) ListCheckoutOrders(ctx context.Context, checkoutID uuid.UUID) 
 }
 
 const lockCheckout = `-- name: LockCheckout :one
-SELECT status FROM checkouts WHERE id = $1 AND user_id = $2 FOR UPDATE
+SELECT status, total, (expires_at <= now())::bool AS is_late FROM checkouts
+WHERE id = $1 AND user_id = $2
+FOR UPDATE
 `
 
 type LockCheckoutParams struct {
@@ -222,11 +264,17 @@ type LockCheckoutParams struct {
 	UserID uuid.UUID
 }
 
-func (q *Queries) LockCheckout(ctx context.Context, arg LockCheckoutParams) (string, error) {
+type LockCheckoutRow struct {
+	Status string
+	Total  int64
+	IsLate bool
+}
+
+func (q *Queries) LockCheckout(ctx context.Context, arg LockCheckoutParams) (LockCheckoutRow, error) {
 	row := q.db.QueryRow(ctx, lockCheckout, arg.ID, arg.UserID)
-	var status string
-	err := row.Scan(&status)
-	return status, err
+	var i LockCheckoutRow
+	err := row.Scan(&i.Status, &i.Total, &i.IsLate)
+	return i, err
 }
 
 const lockExpiredCheckout = `-- name: LockExpiredCheckout :one
@@ -266,34 +314,4 @@ type LogCheckoutOrdersParams struct {
 func (q *Queries) LogCheckoutOrders(ctx context.Context, arg LogCheckoutOrdersParams) error {
 	_, err := q.db.Exec(ctx, logCheckoutOrders, arg.ChangedBy, arg.Note, arg.CheckoutID)
 	return err
-}
-
-const releaseReservations = `-- name: ReleaseReservations :many
-UPDATE stock_reservations SET status = 'released' WHERE checkout_id = $1 AND status = 'active'
-RETURNING variant_id, quantity
-`
-
-type ReleaseReservationsRow struct {
-	VariantID uuid.UUID
-	Quantity  int32
-}
-
-func (q *Queries) ReleaseReservations(ctx context.Context, checkoutID uuid.UUID) ([]ReleaseReservationsRow, error) {
-	rows, err := q.db.Query(ctx, releaseReservations, checkoutID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ReleaseReservationsRow{}
-	for rows.Next() {
-		var i ReleaseReservationsRow
-		if err := rows.Scan(&i.VariantID, &i.Quantity); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

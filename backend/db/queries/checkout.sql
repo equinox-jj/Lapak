@@ -45,7 +45,9 @@ WHERE o.checkout_id = @checkout_id
 ORDER BY s.name, s.id;
 
 -- name: LockCheckout :one
-SELECT status FROM checkouts WHERE id = @id AND user_id = @user_id FOR UPDATE;
+SELECT status, total, (expires_at <= now())::bool AS is_late FROM checkouts
+WHERE id = @id AND user_id = @user_id
+FOR UPDATE;
 
 -- name: LockExpiredCheckout :one
 -- The oldest unpaid checkout whose time is up. Leaves out those that another
@@ -59,9 +61,9 @@ FOR UPDATE SKIP LOCKED;
 -- name: CloseCheckout :exec
 UPDATE checkouts SET status = @status WHERE id = @id;
 
--- name: CancelCheckoutOrders :exec
-UPDATE orders SET status = 'cancelled' WHERE checkout_id = @checkout_id AND status = 'awaiting_payment';
+-- name: CloseCheckoutOrders :exec
+UPDATE orders SET status = @status WHERE checkout_id = @checkout_id AND status = 'awaiting_payment';
 
--- name: ReleaseReservations :many
-UPDATE stock_reservations SET status = 'released' WHERE checkout_id = @checkout_id AND status = 'active'
+-- name: CloseReservations :many
+UPDATE stock_reservations SET status = @status WHERE checkout_id = @checkout_id AND status = 'active'
 RETURNING variant_id, quantity;

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/db"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
 )
 
 type Repository struct{ queries *db.Queries }
@@ -143,6 +144,35 @@ func (r *Repository) DeleteItem(ctx context.Context, owner Owner, variantID uuid
 	})
 	if err != nil {
 		return fmt.Errorf("delete cart item: %w", err)
+	}
+
+	return nil
+}
+
+// RemoveBought subtracts units from a locked cart. No variant may come twice.
+func (r *Repository) RemoveBought(ctx context.Context, tx pgx.Tx, cartID uuid.UUID, items []inventory.Item) error {
+	ids, quantities := make([]uuid.UUID, len(items)), make([]int64, len(items))
+	for i, item := range items {
+		ids[i], quantities[i] = item.VariantID, int64(item.Quantity)
+	}
+
+	q := r.queries.WithTx(tx)
+	err := q.DeleteBoughtCartItems(ctx, db.DeleteBoughtCartItemsParams{
+		CartID:     cartID,
+		VariantIds: ids,
+		Quantities: quantities,
+	})
+	if err != nil {
+		return fmt.Errorf("delete bought cart items: %w", err)
+	}
+
+	err = q.SubtractBoughtCartItems(ctx, db.SubtractBoughtCartItemsParams{
+		CartID:     cartID,
+		VariantIds: ids,
+		Quantities: quantities,
+	})
+	if err != nil {
+		return fmt.Errorf("subtract bought cart items: %w", err)
 	}
 
 	return nil
