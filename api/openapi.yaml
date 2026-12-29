@@ -718,6 +718,50 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/vouchers:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listStoreVouchers
+      summary: "The store's vouchers, latest start first"
+      tags: [Voucher]
+      x-permission: voucher:manage
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoucherPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createStoreVoucher
+      summary: Add a voucher for items of this store
+      tags: [Voucher]
+      x-permission: voucher:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateVoucherRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoucherResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/cart:
     get:
       operationId: getCart
@@ -1138,6 +1182,18 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/banners:
+    get:
+      operationId: listActiveBanners
+      summary: "The banners to show now, by position. At most 100."
+      tags: [Catalog]
+      security: []
+      responses:
+        "200":
+          description: "All of them, so there is no pagination"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BannersResponse" }
   /v1/categories:
     get:
       operationId: listCategories
@@ -1501,6 +1557,98 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/admin/vouchers:
+    get:
+      operationId: listVouchers
+      summary: "The platform's vouchers, latest start first"
+      tags: [Admin]
+      x-permission: voucher:manage
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoucherPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createVoucher
+      summary: Add a voucher for items of every store
+      tags: [Admin]
+      x-permission: voucher:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateVoucherRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoucherResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/banners:
+    get:
+      operationId: listBanners
+      summary: "Every banner, by position"
+      tags: [Admin]
+      x-permission: banner:manage
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BannerPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createBanner
+      summary: Add a banner
+      tags: [Admin]
+      x-permission: banner:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateBannerRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BannerResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/banners/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: deleteBanner
+      summary: Remove a banner
+      tags: [Admin]
+      x-permission: banner:manage
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/admin/categories:
     post:
       operationId: createCategory
@@ -2221,7 +2369,94 @@ components:
           type: array
           description: One choice per store. Stores that are left out get regular.
           items: { $ref: "#/components/schemas/ShippingChoice" }
-        voucherCode: { type: string, description: There are no vouchers yet, so any code fails with VOUCHER_INVALID. }
+        voucherCode:
+          type: string
+          description: Of a store in the cart or the platform. Fails with VOUCHER_INVALID and the reason.
+    CreateVoucherRequest:
+      type: object
+      description: Needs either percentOff or amountOff.
+      required: [code, startsAt, endsAt]
+      properties:
+        code:
+          type: string
+          description: 3 to 20 letters, digits, - and _. Case does not matter. Unique among all vouchers.
+          example: HEMAT10
+        percentOff: { type: integer, minimum: 1, maximum: 100 }
+        amountOff: { $ref: "#/components/schemas/Money" }
+        maxDiscount: { $ref: "#/components/schemas/Money" }
+        minSpend: { $ref: "#/components/schemas/Money" }
+        usageLimit: { type: integer, minimum: 1, description: Of all people together. No limit when left out. }
+        perUserLimit: { type: integer, minimum: 1, default: 1 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    VoucherResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Voucher" }
+    VoucherPageResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Voucher" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    Voucher:
+      type: object
+      description: Has either percentOff or amountOff. The discount is on items, not on shipping.
+      required: [id, code, minSpend, usedCount, perUserLimit, startsAt, endsAt]
+      properties:
+        id: { type: string, description: UUID }
+        code: { type: string }
+        percentOff: { type: integer }
+        amountOff: { $ref: "#/components/schemas/Money" }
+        maxDiscount: { $ref: "#/components/schemas/Money" }
+        minSpend: { $ref: "#/components/schemas/Money" }
+        usageLimit: { type: integer, description: Omitted when there is none }
+        usedCount: { type: integer, description: Without checkouts that ended unpaid }
+        perUserLimit: { type: integer }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    CreateBannerRequest:
+      type: object
+      required: [imageUrl]
+      properties:
+        imageUrl: { type: string, maxLength: 500, description: Starts with https:// }
+        linkUrl: { type: string, maxLength: 500, description: Starts with https:// }
+        position: { type: integer, minimum: 0, maximum: 1000, default: 0, description: Lower ones come first }
+        startsAt: { type: string, format: date-time, description: Shown at once when left out }
+        endsAt: { type: string, format: date-time, description: Shown until it is deleted when left out }
+    BannerResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Banner" }
+    BannersResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Banner" }
+    BannerPageResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Banner" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    Banner:
+      type: object
+      required: [id, imageUrl, position]
+      properties:
+        id: { type: string, description: UUID }
+        imageUrl: { type: string }
+        linkUrl: { type: string, description: Omitted when there is none }
+        position: { type: integer }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
     ShippingChoice:
       type: object
       required: [storeId, service]
@@ -2533,7 +2768,7 @@ components:
         data: { $ref: "#/components/schemas/CheckoutPreview" }
     CheckoutPreview:
       type: object
-      required: [stores, subtotal, shippingFee, total]
+      required: [stores, subtotal, shippingFee, discount, total]
       properties:
         stores:
           type: array
@@ -2541,10 +2776,11 @@ components:
           items: { $ref: "#/components/schemas/CheckoutPreviewStore" }
         subtotal: { $ref: "#/components/schemas/Money" }
         shippingFee: { $ref: "#/components/schemas/Money" }
+        discount: { $ref: "#/components/schemas/Money" }
         total: { $ref: "#/components/schemas/Money" }
     CheckoutPreviewStore:
       type: object
-      required: [store, items, shippingOptions, shippingService, subtotal, shippingFee, total]
+      required: [store, items, shippingOptions, shippingService, subtotal, shippingFee, discount, total]
       properties:
         store: { $ref: "#/components/schemas/ProductStore" }
         items:
@@ -2556,6 +2792,7 @@ components:
         shippingService: { $ref: "#/components/schemas/ShippingService" }
         subtotal: { $ref: "#/components/schemas/Money" }
         shippingFee: { $ref: "#/components/schemas/Money" }
+        discount: { $ref: "#/components/schemas/Money" }
         total: { $ref: "#/components/schemas/Money" }
     CheckoutPreviewItem:
       type: object

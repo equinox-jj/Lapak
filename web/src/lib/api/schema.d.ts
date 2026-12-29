@@ -622,6 +622,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stores/{storeId}/vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** The store's vouchers, latest start first */
+        get: operations["listStoreVouchers"];
+        put?: never;
+        /** Add a voucher for items of this store */
+        post: operations["createStoreVoucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cart": {
         parameters: {
             query?: never;
@@ -988,6 +1008,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/banners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The banners to show now, by position. At most 100. */
+        get: operations["listActiveBanners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/categories": {
         parameters: {
             query?: never;
@@ -1284,6 +1321,61 @@ export interface paths {
         /** Make a blocked product a draft, which the seller can publish again */
         post: operations["unblockProduct"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The platform's vouchers, latest start first */
+        get: operations["listVouchers"];
+        put?: never;
+        /** Add a voucher for items of every store */
+        post: operations["createVoucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/banners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every banner, by position */
+        get: operations["listBanners"];
+        put?: never;
+        /** Add a banner */
+        post: operations["createBanner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/banners/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a banner */
+        delete: operations["deleteBanner"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1861,8 +1953,97 @@ export interface components {
             addressId: string;
             /** @description One choice per store. Stores that are left out get regular. */
             shipping?: components["schemas"]["ShippingChoice"][];
-            /** @description There are no vouchers yet */
+            /** @description Of a store in the cart or the platform. Fails with VOUCHER_INVALID and the reason. */
             voucherCode?: string;
+        };
+        /** @description Needs either percentOff or amountOff. */
+        CreateVoucherRequest: {
+            /**
+             * @description 3 to 20 letters, digits, - and _. Case does not matter. Unique among all vouchers.
+             * @example HEMAT10
+             */
+            code: string;
+            percentOff?: number;
+            amountOff?: components["schemas"]["Money"];
+            maxDiscount?: components["schemas"]["Money"];
+            minSpend?: components["schemas"]["Money"];
+            /** @description Of all people together. No limit when left out. */
+            usageLimit?: number;
+            /** @default 1 */
+            perUserLimit: number;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+        };
+        VoucherResponse: {
+            data: components["schemas"]["Voucher"];
+        };
+        VoucherPageResponse: {
+            data: components["schemas"]["Voucher"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        /** @description Has either percentOff or amountOff. The discount is on items, not on shipping. */
+        Voucher: {
+            /** @description UUID */
+            id: string;
+            code: string;
+            percentOff?: number;
+            amountOff?: components["schemas"]["Money"];
+            maxDiscount?: components["schemas"]["Money"];
+            minSpend: components["schemas"]["Money"];
+            /** @description Omitted when there is none */
+            usageLimit?: number;
+            /** @description Without checkouts that ended unpaid */
+            usedCount: number;
+            perUserLimit: number;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+        };
+        CreateBannerRequest: {
+            /** @description Starts with https:// */
+            imageUrl: string;
+            /** @description Starts with https:// */
+            linkUrl?: string;
+            /**
+             * @description Lower ones come first
+             * @default 0
+             */
+            position: number;
+            /**
+             * Format: date-time
+             * @description Shown at once when left out
+             */
+            startsAt?: string;
+            /**
+             * Format: date-time
+             * @description Shown until it is deleted when left out
+             */
+            endsAt?: string;
+        };
+        BannerResponse: {
+            data: components["schemas"]["Banner"];
+        };
+        BannersResponse: {
+            data: components["schemas"]["Banner"][];
+        };
+        BannerPageResponse: {
+            data: components["schemas"]["Banner"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        Banner: {
+            /** @description UUID */
+            id: string;
+            imageUrl: string;
+            /** @description Omitted when there is none */
+            linkUrl?: string;
+            position: number;
+            /** Format: date-time */
+            startsAt?: string;
+            /** Format: date-time */
+            endsAt?: string;
         };
         ShippingChoice: {
             /** @description UUID of a store in the cart */
@@ -2129,6 +2310,7 @@ export interface components {
             stores: components["schemas"]["CheckoutPreviewStore"][];
             subtotal: components["schemas"]["Money"];
             shippingFee: components["schemas"]["Money"];
+            discount: components["schemas"]["Money"];
             total: components["schemas"]["Money"];
         };
         CheckoutPreviewStore: {
@@ -2138,6 +2320,7 @@ export interface components {
             shippingService: components["schemas"]["ShippingService"];
             subtotal: components["schemas"]["Money"];
             shippingFee: components["schemas"]["Money"];
+            discount: components["schemas"]["Money"];
             total: components["schemas"]["Money"];
         };
         CheckoutPreviewItem: {
@@ -3345,6 +3528,69 @@ export interface operations {
             422: components["responses"]["Problem"];
         };
     };
+    listStoreVouchers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherPageResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    createStoreVoucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVoucherRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
     getCart: {
         parameters: {
             query?: never;
@@ -3906,6 +4152,26 @@ export interface operations {
             422: components["responses"]["Problem"];
         };
     };
+    listActiveBanners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All of them, so there is no pagination */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannersResponse"];
+                };
+            };
+        };
+    };
     listCategories: {
         parameters: {
             query?: never;
@@ -4418,6 +4684,142 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    listVouchers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherPageResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    createVoucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVoucherRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    listBanners: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerPageResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    createBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBannerRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    deleteBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     createCategory: {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/cart"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/voucher"
 )
 
 var (
@@ -16,7 +17,6 @@ var (
 	ErrNotPending       = apperr.New("INVALID_TRANSITION", "Only an unpaid checkout can be cancelled.")
 	ErrCartEmpty        = apperr.New("CONFLICT", "Your cart is empty.")
 	ErrOwnStore         = apperr.New("ITEM_UNAVAILABLE", "You cannot buy from your own store.")
-	ErrVoucherInvalid   = apperr.New("VOUCHER_INVALID", "This voucher does not exist.")
 )
 
 // Values of checkouts.status that this module compares.
@@ -89,6 +89,7 @@ type (
 		cart.StoreItems
 		Options  []ShippingOption
 		Shipping ShippingOption // the chosen one
+		Discount int64          // rupiah, on the items
 	}
 
 	// Checkout is one payment for the orders of one or more stores.
@@ -118,7 +119,7 @@ type (
 // IsPending reports whether a payment can still make it paid.
 func (l Locked) IsPending() bool { return l.Status == statusPending }
 
-func (s StoreQuote) Total() int64 { return s.Subtotal() + s.Shipping.Fee }
+func (s StoreQuote) Total() int64 { return s.Subtotal() + s.Shipping.Fee - s.Discount }
 
 func (q Quote) Subtotal() int64 {
 	var sum int64
@@ -138,7 +139,33 @@ func (q Quote) ShippingFee() int64 {
 	return sum
 }
 
-func (q Quote) Total() int64 { return q.Subtotal() + q.ShippingFee() }
+func (q Quote) Discount() int64 {
+	var sum int64
+	for _, s := range q.Stores {
+		sum += s.Discount
+	}
+
+	return sum
+}
+
+// Total follows BR-PRC-2.
+func (q Quote) Total() int64 { return q.Subtotal() + q.ShippingFee() - q.Discount() }
+
+// spending is what a voucher can take something off (BR-PRC-4).
+func (q Quote) spending() []voucher.Spending {
+	list := make([]voucher.Spending, len(q.Stores))
+	for i, s := range q.Stores {
+		list[i] = voucher.Spending{StoreID: s.ID, Subtotal: s.Subtotal()}
+	}
+
+	return list
+}
+
+func (q Quote) apply(d voucher.Discount) {
+	for i, amount := range d.Amounts {
+		q.Stores[i].Discount = amount
+	}
+}
 
 func itemUnavailable(i cart.Item) error {
 	return apperr.New("ITEM_UNAVAILABLE", fmt.Sprintf("%s (%s) is no longer sold.", i.ProductName, i.SKU))

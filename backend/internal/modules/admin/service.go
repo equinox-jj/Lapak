@@ -1,12 +1,19 @@
 package admin
 
-import "context"
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
 
 type Service struct {
+	pool *pgxpool.Pool
 	repo *Repository
 }
 
-func NewService(repo *Repository) *Service { return &Service{repo: repo} }
+func NewService(pool *pgxpool.Pool, repo *Repository) *Service {
+	return &Service{pool: pool, repo: repo}
+}
 
 // AuditLogs returns one page and whether there are more.
 func (s *Service) AuditLogs(ctx context.Context, f AuditFilter, limit int) ([]AuditLog, bool, error) {

@@ -22,6 +22,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/payment"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/review"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/store"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/voucher"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/httpserver"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/idempotency"
@@ -46,6 +47,7 @@ type (
 	OrderHandler        = order.Handler
 	NotificationHandler = notification.Handler
 	ReviewHandler       = review.Handler
+	VoucherHandler      = voucher.Handler
 
 	// server is every endpoint in the contract. Embed each module's *Handler
 	// here; the build fails while an operation in openapi.yaml has no
@@ -65,6 +67,7 @@ type (
 		*OrderHandler
 		*NotificationHandler
 		*ReviewHandler
+		*VoucherHandler
 	}
 )
 
@@ -81,6 +84,7 @@ var (
 		"POST /v1/auth/forgot-password":  true,
 		"POST /v1/auth/reset-password":   true,
 		"GET /v1/categories":             true,
+		"GET /v1/banners":                true,
 		"GET /v1/stores/by-slug/:slug":   true,
 		"GET /v1/products":               true,
 		"GET /v1/products/suggest":       true,
@@ -141,6 +145,13 @@ var (
 		"GET /v1/admin/products":                               "product:moderate",
 		"POST /v1/admin/products/:id/block":                    "product:moderate",
 		"POST /v1/admin/products/:id/unblock":                  "product:moderate",
+		"GET /v1/stores/:storeId/vouchers":                     "voucher:manage",
+		"POST /v1/stores/:storeId/vouchers":                    "voucher:manage",
+		"GET /v1/admin/vouchers":                               "voucher:manage",
+		"POST /v1/admin/vouchers":                              "voucher:manage",
+		"GET /v1/admin/banners":                                "banner:manage",
+		"POST /v1/admin/banners":                               "banner:manage",
+		"DELETE /v1/admin/banners/:id":                         "banner:manage",
 		"POST /v1/admin/categories":                            "category:manage",
 		"PATCH /v1/admin/categories/:id":                       "category:manage",
 		"DELETE /v1/admin/categories/:id":                      "category:manage",
@@ -188,6 +199,7 @@ func options() fx.Option {
 		order.Module,
 		notification.Module,
 		review.Module,
+		voucher.Module,
 		fx.Provide(
 			func(s *auth.Service) access.Accounts { return s },
 			func(s *auth.Service) store.Accounts { return s },
@@ -197,6 +209,8 @@ func options() fx.Option {
 			func(s *auth.Service) checkout.Accounts { return s },
 			func(s *cart.Service) checkout.Carts { return s },
 			func(s *inventory.Service) checkout.Stock { return s },
+			func(s *voucher.Service) checkout.Vouchers { return s },
+			func(s *voucher.Service) checkout.UsedVouchers { return s },
 			func(s *checkout.Service) payment.Checkouts { return s },
 			func(c *checkout.Canceller) order.Checkouts { return c },
 			func(s *payment.Service) order.Payments { return s },
