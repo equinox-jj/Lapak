@@ -59,8 +59,9 @@ const TopicStatusChanged = "order.status_changed"
 type (
 	// StatusChanged is the payload of TopicStatusChanged.
 	StatusChanged struct {
-		OrderID uuid.UUID `json:"orderId"`
-		Status  Status    `json:"status"`
+		OrderID   uuid.UUID  `json:"orderId"`
+		Status    Status     `json:"status"`
+		ChangedBy *uuid.UUID `json:"changedBy,omitempty"` // nil when the system did it
 	}
 
 	// Party is the buyer or the store of an order. Make it with Buyer or Store.
@@ -133,6 +134,7 @@ type (
 	}
 
 	Change struct {
+		ID        int64 // later changes have higher ones
 		Status    Status
 		By        Actor
 		Note      *string

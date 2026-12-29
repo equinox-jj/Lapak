@@ -74,7 +74,10 @@ WHERE i.order_id = @order_id
 ORDER BY i.product_name, i.id;
 
 -- name: ListOrderHistory :many
-SELECT status, changed_by, note, created_at FROM order_status_history WHERE order_id = @order_id ORDER BY id;
+-- After an entry, or everything after 0.
+SELECT id, status, changed_by, note, created_at FROM order_status_history
+WHERE order_id = @order_id AND id > @after_id
+ORDER BY id;
 
 -- name: ListOrderRefunds :many
 SELECT amount, status, created_at FROM refunds WHERE order_id = @order_id ORDER BY created_at, id;

@@ -823,6 +823,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orders/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Follow the status of an order as it changes
+         * @description Server-sent events. Each has the type `status`, an ID and an OrderEvent as its data. It starts with every status so far, or with those after Last-Event-ID. The server ends the stream after 15 minutes at most; connect again with a current access token.
+         */
+        get: operations["streamOrderEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orders/{id}/cancel": {
         parameters: {
             query?: never;
@@ -861,6 +883,63 @@ export interface paths {
          * @description Happens by itself 7 days after shipping. The order completes 3 days after delivery.
          */
         post: operations["confirmDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's notifications, newest first */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a notification as read */
+        post: operations["readNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every type of notification on every channel. All are on until the user turns them off. */
+        get: operations["listNotificationPreferences"];
+        /**
+         * Turn one type on or off on one channel
+         * @description Emails about the security of the account are always sent.
+         */
+        put: operations["setNotificationPreference"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1733,6 +1812,44 @@ export interface components {
         CheckoutStatus: "draft" | "pending" | "paid" | "expired" | "cancelled";
         /** @enum {string} */
         OrderStatus: "awaiting_payment" | "paid" | "processing" | "shipped" | "delivered" | "completed" | "cancelled";
+        NotificationPageResponse: {
+            data: components["schemas"]["Notification"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        Notification: {
+            /** @description UUID */
+            id: string;
+            type: components["schemas"]["NotificationType"];
+            /** @example Your order ORD-20261227-0001 was shipped. */
+            title: string;
+            data: components["schemas"]["NotificationData"];
+            isRead: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description UUIDs of what it is about, to open the right screen */
+        NotificationData: {
+            orderId?: string;
+            checkoutId?: string;
+            /** @description Only when it is for the people of a store */
+            storeId?: string;
+            variantId?: string;
+        };
+        /**
+         * @description order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store.
+         * @enum {string}
+         */
+        NotificationType: "order_update" | "store_order" | "low_stock";
+        /** @enum {string} */
+        NotificationChannel: "in_app" | "email";
+        NotificationPreferencesResponse: {
+            data: components["schemas"]["NotificationPreference"][];
+        };
+        NotificationPreference: {
+            type: components["schemas"]["NotificationType"];
+            channel: components["schemas"]["NotificationChannel"];
+            enabled: boolean;
+        };
         CancelOrderRequest: {
             /** @description The seller can read it */
             reason?: string;
@@ -3430,6 +3547,34 @@ export interface operations {
             404: components["responses"]["Problem"];
         };
     };
+    streamOrderEvents: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ID of the last event that arrived. Browsers send it when they connect again. */
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     cancelOrder: {
         parameters: {
             query?: never;
@@ -3486,6 +3631,103 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                /** @description Only those that were not read */
+                unread?: boolean;
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPageResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    readNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    listNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every preference, so there is no pagination */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferencesResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    setNotificationPreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationPreference"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     listCategories: {

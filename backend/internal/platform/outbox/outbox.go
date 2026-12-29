@@ -25,12 +25,21 @@ const (
 	handleTimeout = 20 * time.Second
 )
 
-// Handler processes one topic. Delivery can repeat, so Handle must be
-// idempotent. Events whose topic has no handler wait in the table.
-type Handler struct {
-	Topic  string
-	Handle func(ctx context.Context, payload []byte) error
-}
+type (
+	// Handler processes one topic. Delivery can repeat, so Handle must be
+	// idempotent; Finish helps with that. Events whose topic has no handler wait in
+	// the table.
+	Handler struct {
+		Topic  string
+		Handle func(ctx context.Context, event Event) error
+	}
+
+	Event struct {
+		ID        int64
+		Payload   []byte
+		CreatedAt time.Time
+	}
+)
 
 // AsHandler registers a constructor that returns a Handler.
 func AsHandler(constructor any) any {
@@ -101,7 +110,12 @@ func (r *relay) deliverNext(ctx context.Context) (bool, error) {
 	handleCtx, cancel := context.WithTimeout(ctx, handleTimeout)
 	defer cancel()
 
-	if err := r.handlers[event.Topic].Handle(handleCtx, event.Payload); err != nil {
+	err = r.handlers[event.Topic].Handle(handleCtx, Event{
+		ID:        event.ID,
+		Payload:   event.Payload,
+		CreatedAt: event.CreatedAt,
+	})
+	if err != nil {
 		msg := "outbox event failed, will retry"
 		if event.Attempts >= maxAttempts {
 			msg = "outbox event is dead"

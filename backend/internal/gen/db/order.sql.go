@@ -194,18 +194,27 @@ func (q *Queries) ListBuyerOrders(ctx context.Context, arg ListBuyerOrdersParams
 }
 
 const listOrderHistory = `-- name: ListOrderHistory :many
-SELECT status, changed_by, note, created_at FROM order_status_history WHERE order_id = $1 ORDER BY id
+SELECT id, status, changed_by, note, created_at FROM order_status_history
+WHERE order_id = $1 AND id > $2
+ORDER BY id
 `
 
+type ListOrderHistoryParams struct {
+	OrderID uuid.UUID
+	AfterID int64
+}
+
 type ListOrderHistoryRow struct {
+	ID        int64
 	Status    string
 	ChangedBy *uuid.UUID
 	Note      *string
 	CreatedAt time.Time
 }
 
-func (q *Queries) ListOrderHistory(ctx context.Context, orderID uuid.UUID) ([]ListOrderHistoryRow, error) {
-	rows, err := q.db.Query(ctx, listOrderHistory, orderID)
+// After an entry, or everything after 0.
+func (q *Queries) ListOrderHistory(ctx context.Context, arg ListOrderHistoryParams) ([]ListOrderHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listOrderHistory, arg.OrderID, arg.AfterID)
 	if err != nil {
 		return nil, err
 	}
@@ -214,6 +223,7 @@ func (q *Queries) ListOrderHistory(ctx context.Context, orderID uuid.UUID) ([]Li
 	for rows.Next() {
 		var i ListOrderHistoryRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.Status,
 			&i.ChangedBy,
 			&i.Note,

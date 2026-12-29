@@ -76,6 +76,11 @@ func (s *Service) Order(ctx context.Context, of Party, id uuid.UUID) (Order, err
 	return o, nil
 }
 
+// ChangesAfter returns the changes of the buyer's order after one, or all after 0.
+func (s *Service) ChangesAfter(ctx context.Context, userID, id uuid.UUID, changeID int64) ([]Change, error) {
+	return s.repo.ChangesAfter(ctx, id, userID, changeID)
+}
+
 // Cancel ends an order that was not shipped, for its buyer (BR-ORD-2). The
 // reason may be empty.
 func (s *Service) Cancel(ctx context.Context, userID, id uuid.UUID, reason string) (Order, error) {

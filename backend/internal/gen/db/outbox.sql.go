@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 )
 
 const claimOutboxEvent = `-- name: ClaimOutboxEvent :one
@@ -21,7 +22,7 @@ WHERE id = (
   LIMIT 1
   FOR UPDATE SKIP LOCKED
 )
-RETURNING id, topic, payload, attempts
+RETURNING id, topic, payload, attempts, created_at
 `
 
 type ClaimOutboxEventParams struct {
@@ -30,10 +31,11 @@ type ClaimOutboxEventParams struct {
 }
 
 type ClaimOutboxEventRow struct {
-	ID       int64
-	Topic    string
-	Payload  []byte
-	Attempts int32
+	ID        int64
+	Topic     string
+	Payload   []byte
+	Attempts  int32
+	CreatedAt time.Time
 }
 
 // Schedules the next attempt before this one runs, so a crash is retried too.
@@ -46,8 +48,21 @@ func (q *Queries) ClaimOutboxEvent(ctx context.Context, arg ClaimOutboxEventPara
 		&i.Topic,
 		&i.Payload,
 		&i.Attempts,
+		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const finishOutboxEvent = `-- name: FinishOutboxEvent :execrows
+UPDATE outbox_events SET published_at = now() WHERE id = $1 AND published_at IS NULL
+`
+
+func (q *Queries) FinishOutboxEvent(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, finishOutboxEvent, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertOutboxEvent = `-- name: InsertOutboxEvent :exec

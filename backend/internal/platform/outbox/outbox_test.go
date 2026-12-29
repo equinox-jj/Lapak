@@ -13,7 +13,7 @@ import (
 )
 
 // setup returns a relay for a topic no other test uses, holding one event.
-func setup(t *testing.T, handle func(context.Context, []byte) error) (r *relay, pool *pgxpool.Pool, topic string) {
+func setup(t *testing.T, handle func(context.Context, Event) error) (r *relay, pool *pgxpool.Pool, topic string) {
 	t.Helper()
 	pool, err := pgxpool.New(t.Context(), os.Getenv("DATABASE_URL"))
 	if err != nil {
@@ -47,8 +47,8 @@ func deliver(t *testing.T, r *relay, want bool) {
 
 func TestDeliversOnce(t *testing.T) {
 	var got []string
-	r, _, _ := setup(t, func(_ context.Context, payload []byte) error {
-		got = append(got, string(payload))
+	r, _, _ := setup(t, func(_ context.Context, event Event) error {
+		got = append(got, string(event.Payload))
 		return nil
 	})
 
@@ -61,7 +61,7 @@ func TestDeliversOnce(t *testing.T) {
 
 func TestRetriesWithBackoffThenStops(t *testing.T) {
 	calls := 0
-	r, pool, topic := setup(t, func(context.Context, []byte) error {
+	r, pool, topic := setup(t, func(context.Context, Event) error {
 		calls++
 		return errors.New("mail server is down")
 	})
@@ -88,7 +88,7 @@ func TestRetriesWithBackoffThenStops(t *testing.T) {
 }
 
 func TestLeavesTopicsWithoutAHandler(t *testing.T) {
-	r, pool, _ := setup(t, func(context.Context, []byte) error { return nil })
+	r, pool, _ := setup(t, func(context.Context, Event) error { return nil })
 	deliver(t, r, true)
 
 	other := "test." + uuid.NewString()

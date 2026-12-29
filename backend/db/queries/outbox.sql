@@ -16,7 +16,10 @@ WHERE id = (
   LIMIT 1
   FOR UPDATE SKIP LOCKED
 )
-RETURNING id, topic, payload, attempts;
+RETURNING id, topic, payload, attempts, created_at;
+
+-- name: FinishOutboxEvent :execrows
+UPDATE outbox_events SET published_at = now() WHERE id = @id AND published_at IS NULL;
 
 -- name: MarkOutboxEventPublished :exec
 UPDATE outbox_events SET published_at = now() WHERE id = @id;

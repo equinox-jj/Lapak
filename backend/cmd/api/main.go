@@ -17,6 +17,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/catalog"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/checkout"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/notification"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/order"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/payment"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/store"
@@ -32,16 +33,17 @@ import (
 
 type (
 	// Handlers are embedded in server under their own names.
-	AuthHandler      = auth.Handler
-	AccessHandler    = access.Handler
-	AdminHandler     = admin.Handler
-	StoreHandler     = store.Handler
-	CatalogHandler   = catalog.Handler
-	InventoryHandler = inventory.Handler
-	CartHandler      = cart.Handler
-	CheckoutHandler  = checkout.Handler
-	PaymentHandler   = payment.Handler
-	OrderHandler     = order.Handler
+	AuthHandler         = auth.Handler
+	AccessHandler       = access.Handler
+	AdminHandler        = admin.Handler
+	StoreHandler        = store.Handler
+	CatalogHandler      = catalog.Handler
+	InventoryHandler    = inventory.Handler
+	CartHandler         = cart.Handler
+	CheckoutHandler     = checkout.Handler
+	PaymentHandler      = payment.Handler
+	OrderHandler        = order.Handler
+	NotificationHandler = notification.Handler
 
 	// server is every endpoint in the contract. Embed each module's *Handler
 	// here; the build fails while an operation in openapi.yaml has no
@@ -59,6 +61,7 @@ type (
 		*CheckoutHandler
 		*PaymentHandler
 		*OrderHandler
+		*NotificationHandler
 	}
 )
 
@@ -103,6 +106,7 @@ var (
 		"POST /v1/checkouts/preview":                           "order:create",
 		"GET /v1/orders":                                       "order:read_own",
 		"GET /v1/orders/:id":                                   "order:read_own",
+		"GET /v1/orders/:id/events":                            "order:read_own",
 		"POST /v1/orders/:id/cancel":                           "order:read_own",
 		"POST /v1/orders/:id/confirm-delivery":                 "order:read_own",
 		"GET /v1/stores/:storeId/orders":                       "order:fulfill",
@@ -176,6 +180,7 @@ func options() fx.Option {
 		checkout.Module,
 		payment.Module,
 		order.Module,
+		notification.Module,
 		fx.Provide(
 			func(s *auth.Service) access.Accounts { return s },
 			func(s *auth.Service) store.Accounts { return s },
