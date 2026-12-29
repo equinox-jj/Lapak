@@ -80,7 +80,7 @@ func TestProfileShowsStoreRoles(t *testing.T) {
 	var storeID string
 	err := c.pool.QueryRow(t.Context(), `
 		WITH s AS (
-			INSERT INTO stores (owner_id, name, slug) SELECT id, 'Toko Budi', id::text FROM users WHERE email = $1
+			INSERT INTO stores (owner_id, name, slug) SELECT id, id::text, id::text FROM users WHERE email = $1
 			RETURNING id, owner_id
 		)
 		INSERT INTO user_roles (user_id, role_id, store_id)

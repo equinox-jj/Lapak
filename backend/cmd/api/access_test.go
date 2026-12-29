@@ -110,7 +110,7 @@ func TestStoreRoleDoesNotReachThePlatform(t *testing.T) {
 	c.exec(`WITH r AS (INSERT INTO roles (code, name, scope) VALUES ($1, 'Test', 'store') RETURNING id)
 		INSERT INTO role_permissions SELECT r.id, p.id FROM r, permissions p WHERE p.code = 'role:manage'`, code)
 	c.exec(`WITH s AS (
-			INSERT INTO stores (owner_id, name, slug) SELECT id, 'Toko', id::text FROM users WHERE email = $1
+			INSERT INTO stores (owner_id, name, slug) SELECT id, id::text, id::text FROM users WHERE email = $1
 			RETURNING id, owner_id
 		)
 		INSERT INTO user_roles (user_id, role_id, store_id)

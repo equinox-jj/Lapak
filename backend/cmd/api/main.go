@@ -13,6 +13,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/access"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/admin"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/store"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/httpserver"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/observability"
@@ -26,6 +27,7 @@ type (
 	AuthHandler   = auth.Handler
 	AccessHandler = access.Handler
 	AdminHandler  = admin.Handler
+	StoreHandler  = store.Handler
 
 	// server is every endpoint in the contract. Embed each module's *Handler
 	// here; the build fails while an operation in openapi.yaml has no
@@ -36,6 +38,7 @@ type (
 		*AuthHandler
 		*AccessHandler
 		*AdminHandler
+		*StoreHandler
 	}
 )
 
@@ -97,7 +100,12 @@ func options() fx.Option {
 		auth.Module,
 		access.Module,
 		admin.Module,
-		fx.Provide(func(s *auth.Service) access.Accounts { return s }),
+		store.Module,
+		fx.Provide(
+			func(s *auth.Service) access.Accounts { return s },
+			func(s *auth.Service) store.Accounts { return s },
+			func(s *access.Service) store.Access { return s },
+		),
 		fx.Invoke(func(r *gin.Engine, s server) {
 			openapi.RegisterHandlersWithOptions(r, s, openapi.GinServerOptions{
 				Middlewares: []openapi.MiddlewareFunc{s.guard},

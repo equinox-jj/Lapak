@@ -1,0 +1,143 @@
+package store
+
+import (
+	"context"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/equinox-jj/Lapak/backend/internal/slug"
+	"github.com/equinox-jj/Lapak/backend/internal/validate"
+)
+
+const (
+	maxNameLen        = 60
+	maxDescriptionLen = 1000
+	maxLogoURLLen     = 500
+)
+
+type (
+	// Accounts is the part of the auth module that stores need.
+	Accounts interface {
+		EmailVerified(ctx context.Context, userID uuid.UUID) (bool, error)
+	}
+
+	// Access is the part of the access module that stores need.
+	Access interface {
+		Authorize(ctx context.Context, userID uuid.UUID, permission string, storeID *uuid.UUID) error
+	}
+
+	Service struct {
+		repo     *Repository
+		accounts Accounts
+		access   Access
+	}
+)
+
+func NewService(repo *Repository, accounts Accounts, access Access) *Service {
+	return &Service{repo: repo, accounts: accounts, access: access}
+}
+
+// Create opens a store that waits for approval (BR-ACC-2, BR-CAT-1).
+func (s *Service) Create(ctx context.Context, userID uuid.UUID, name, description string) (Store, error) {
+	verified, err := s.accounts.EmailVerified(ctx, userID)
+	if err != nil {
+		return Store{}, err
+	}
+
+	if !verified {
+		return Store{}, ErrEmailNotVerified
+	}
+
+	name, description = strings.TrimSpace(name), strings.TrimSpace(description)
+
+	var v validate.Fields
+	v.Text("name", name, maxNameLen)
+	v.OptionalMultilineText("description", description, maxDescriptionLen)
+	if err := v.Err(); err != nil {
+		return Store{}, err
+	}
+
+	return s.repo.Insert(ctx, userID, name, makeSlug(name), description)
+}
+
+// ListMine returns the stores a user owns or has a role in.
+func (s *Service) ListMine(ctx context.Context, userID uuid.UUID) ([]Store, error) {
+	return s.repo.ListByUser(ctx, userID)
+}
+
+func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Changes) (Store, error) {
+	if err := s.authorize(ctx, userID, id); err != nil {
+		return Store{}, err
+	}
+
+	var (
+		v       validate.Fields
+		newSlug *string
+	)
+
+	if in.Name != nil {
+		name := strings.TrimSpace(*in.Name)
+		v.Text("name", name, maxNameLen)
+		in.Name, newSlug = &name, new(makeSlug(name))
+	}
+	if in.Description != nil {
+		description := strings.TrimSpace(*in.Description)
+		v.OptionalMultilineText("description", description, maxDescriptionLen)
+		in.Description = &description
+	}
+	if in.LogoURL != nil {
+		logo := strings.TrimSpace(*in.LogoURL)
+		v.OptionalURL("logoUrl", logo, maxLogoURLLen)
+		in.LogoURL = &logo
+	}
+
+	if err := v.Err(); err != nil {
+		return Store{}, err
+	}
+
+	return s.repo.Update(ctx, id, in, newSlug)
+}
+
+// Resubmit asks for approval again after a rejection.
+func (s *Service) Resubmit(ctx context.Context, userID, id uuid.UUID) (Store, error) {
+	if err := s.authorize(ctx, userID, id); err != nil {
+		return Store{}, err
+	}
+
+	return s.repo.Resubmit(ctx, id)
+}
+
+// authorize lets the owner manage a store that is not approved yet. The seller
+// role comes with approval (BR-CAT-2), and from then on only the role counts.
+func (s *Service) authorize(ctx context.Context, userID, id uuid.UUID) error {
+	store, found, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if store.OwnerID == userID && (store.Status == statusPending || store.Status == statusRejected) {
+		return nil
+	}
+
+	// Before the check below, so that a refusal does not show whether the store
+	// exists.
+	if err := s.access.Authorize(ctx, userID, "store:manage", &id); err != nil {
+		return err
+	}
+
+	if !found {
+		return ErrStoreNotFound
+	}
+
+	return nil
+}
+
+// makeSlug falls back to a random one for names without Latin letters.
+func makeSlug(name string) string {
+	if s := slug.Make(name); s != "" {
+		return s
+	}
+
+	return "store-" + uuid.NewString()[:8]
+}

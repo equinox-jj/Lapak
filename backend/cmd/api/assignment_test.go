@@ -30,10 +30,13 @@ func (c *client) userID() string {
 	return c.queryID(`SELECT id FROM users WHERE email = $1`, c.email)
 }
 
+// newStore returns a store that belongs to somebody else.
 func (c *client) newStore() string {
 	c.t.Helper()
-	return c.queryID(`INSERT INTO stores (owner_id, name, slug)
-		SELECT id, 'Toko', gen_random_uuid()::text FROM users WHERE email = $1 RETURNING id`, c.email)
+	return c.queryID(`
+		WITH u AS (INSERT INTO users (email, full_name) VALUES ($1, 'Owner') RETURNING id)
+		INSERT INTO stores (owner_id, name, slug) SELECT id, id::text, id::text FROM u RETURNING id`,
+		uuid.NewString()+"@example.com")
 }
 
 func (c roleClient) assign(userID, body string) *httptest.ResponseRecorder {

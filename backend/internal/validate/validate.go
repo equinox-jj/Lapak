@@ -59,6 +59,17 @@ func (f *Fields) OptionalText(name, value string, maxLen int) {
 	}
 }
 
+// OptionalMultilineText is OptionalText, but allows line breaks and tabs.
+func (f *Fields) OptionalMultilineText(name, value string, maxLen int) {
+	control := func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' }
+	switch {
+	case utf8.RuneCountInString(value) > maxLen:
+		f.tooLong(name, maxLen)
+	case strings.ContainsFunc(value, control):
+		f.invalidFormat(name, "Must not contain control characters.")
+	}
+}
+
 // Email checks a required email address.
 func (f *Fields) Email(name, value string) {
 	switch {
