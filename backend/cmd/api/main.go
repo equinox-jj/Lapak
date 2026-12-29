@@ -89,6 +89,7 @@ var (
 	routePermissions = map[string]string{
 		"POST /v1/checkouts":                                   "order:create",
 		"GET /v1/checkouts/:id":                                "order:read_own",
+		"POST /v1/checkouts/:id/cancel":                        "order:create",
 		"POST /v1/checkouts/preview":                           "order:create",
 		"GET /v1/admin/permissions":                            "role:manage",
 		"GET /v1/admin/roles":                                  "role:manage",

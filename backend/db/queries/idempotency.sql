@@ -12,3 +12,6 @@ SELECT request_hash, status_code, response_body FROM idempotency_keys WHERE user
 -- name: SaveIdempotentResponse :exec
 UPDATE idempotency_keys SET status_code = @status_code::int, response_body = @response_body::jsonb
 WHERE user_id = @user_id AND key = @key;
+
+-- name: DeleteOldIdempotencyKeys :execrows
+DELETE FROM idempotency_keys WHERE created_at < now() - interval '24 hours';

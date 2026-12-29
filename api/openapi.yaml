@@ -762,6 +762,21 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/checkouts/{id}/cancel:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: cancelCheckout
+      summary: Cancel an unpaid checkout with all its orders
+      description: Releases the stock. Does nothing when the checkout is already cancelled.
+      tags: [Checkout]
+      x-permission: order:create
+      responses:
+        "204": { description: Cancelled }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /v1/categories:
     get:
       operationId: listCategories

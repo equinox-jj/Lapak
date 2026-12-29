@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -17,11 +18,18 @@ import (
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 	"github.com/equinox-jj/Lapak/backend/internal/gen/db"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/schedule"
 )
 
 var ErrMismatch = apperr.New("IDEMPOTENCY_MISMATCH", "This Idempotency-Key was used for a different request.")
 
-var Module = fx.Module("idempotency", fx.Provide(New))
+var (
+	// Module serves the API.
+	Module = fx.Module("idempotency", fx.Provide(New))
+
+	// WorkerModule deletes keys that are too old to count.
+	WorkerModule = fx.Module("idempotency", fx.Provide(schedule.AsJob(newCleanupJob)))
+)
 
 type (
 	Runner struct{ pool *pgxpool.Pool }
@@ -39,6 +47,13 @@ type (
 		Body   json.RawMessage
 	}
 )
+
+func newCleanupJob(pool *pgxpool.Pool) schedule.Job {
+	return schedule.Job{Name: "delete old idempotency keys", Every: time.Hour, Run: func(ctx context.Context) error {
+		_, err := db.New(pool).DeleteOldIdempotencyKeys(ctx)
+		return err
+	}}
+}
 
 func New(pool *pgxpool.Pool) *Runner { return &Runner{pool: pool} }
 

@@ -12,6 +12,29 @@ import (
 	"github.com/google/uuid"
 )
 
+const cancelCheckoutOrders = `-- name: CancelCheckoutOrders :exec
+UPDATE orders SET status = 'cancelled' WHERE checkout_id = $1 AND status = 'awaiting_payment'
+`
+
+func (q *Queries) CancelCheckoutOrders(ctx context.Context, checkoutID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, cancelCheckoutOrders, checkoutID)
+	return err
+}
+
+const closeCheckout = `-- name: CloseCheckout :exec
+UPDATE checkouts SET status = $1 WHERE id = $2
+`
+
+type CloseCheckoutParams struct {
+	Status string
+	ID     uuid.UUID
+}
+
+func (q *Queries) CloseCheckout(ctx context.Context, arg CloseCheckoutParams) error {
+	_, err := q.db.Exec(ctx, closeCheckout, arg.Status, arg.ID)
+	return err
+}
+
 const getCheckout = `-- name: GetCheckout :one
 SELECT id, status, total, expires_at FROM checkouts WHERE id = $1 AND user_id = $2
 `
@@ -190,18 +213,87 @@ func (q *Queries) ListCheckoutOrders(ctx context.Context, checkoutID uuid.UUID) 
 	return items, nil
 }
 
+const lockCheckout = `-- name: LockCheckout :one
+SELECT status FROM checkouts WHERE id = $1 AND user_id = $2 FOR UPDATE
+`
+
+type LockCheckoutParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) LockCheckout(ctx context.Context, arg LockCheckoutParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockCheckout, arg.ID, arg.UserID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
+const lockExpiredCheckout = `-- name: LockExpiredCheckout :one
+SELECT id, user_id FROM checkouts
+WHERE status = 'pending' AND expires_at <= now() AND id <> ALL($1::uuid[])
+ORDER BY expires_at
+LIMIT 1
+FOR UPDATE SKIP LOCKED
+`
+
+type LockExpiredCheckoutRow struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+// The oldest unpaid checkout whose time is up. Leaves out those that another
+// worker or request is changing, and those that failed in this run.
+func (q *Queries) LockExpiredCheckout(ctx context.Context, failed []uuid.UUID) (LockExpiredCheckoutRow, error) {
+	row := q.db.QueryRow(ctx, lockExpiredCheckout, failed)
+	var i LockExpiredCheckoutRow
+	err := row.Scan(&i.ID, &i.UserID)
+	return i, err
+}
+
 const logCheckoutOrders = `-- name: LogCheckoutOrders :exec
-INSERT INTO order_status_history (order_id, status, changed_by)
-SELECT id, status, $1 FROM orders WHERE checkout_id = $2
+INSERT INTO order_status_history (order_id, status, changed_by, note)
+SELECT id, status, $1, $2 FROM orders WHERE checkout_id = $3
 `
 
 type LogCheckoutOrdersParams struct {
 	ChangedBy  *uuid.UUID
+	Note       *string
 	CheckoutID uuid.UUID
 }
 
 // Records the current status of every order in the checkout (BR-ORD-1).
 func (q *Queries) LogCheckoutOrders(ctx context.Context, arg LogCheckoutOrdersParams) error {
-	_, err := q.db.Exec(ctx, logCheckoutOrders, arg.ChangedBy, arg.CheckoutID)
+	_, err := q.db.Exec(ctx, logCheckoutOrders, arg.ChangedBy, arg.Note, arg.CheckoutID)
 	return err
+}
+
+const releaseReservations = `-- name: ReleaseReservations :many
+UPDATE stock_reservations SET status = 'released' WHERE checkout_id = $1 AND status = 'active'
+RETURNING variant_id, quantity
+`
+
+type ReleaseReservationsRow struct {
+	VariantID uuid.UUID
+	Quantity  int32
+}
+
+func (q *Queries) ReleaseReservations(ctx context.Context, checkoutID uuid.UUID) ([]ReleaseReservationsRow, error) {
+	rows, err := q.db.Query(ctx, releaseReservations, checkoutID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReleaseReservationsRow{}
+	for rows.Next() {
+		var i ReleaseReservationsRow
+		if err := rows.Scan(&i.VariantID, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

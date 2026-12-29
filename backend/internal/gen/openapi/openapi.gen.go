@@ -1553,6 +1553,9 @@ type ServerInterface interface {
 	// GetCheckout One of the user's checkouts with its orders
 	// (GET /v1/checkouts/{id})
 	GetCheckout(c *gin.Context, id string)
+	// CancelCheckout Cancel an unpaid checkout with all its orders
+	// (POST /v1/checkouts/{id}/cancel)
+	CancelCheckout(c *gin.Context, id string)
 	// GetMe The signed-in user, with their roles and permissions
 	// (GET /v1/me)
 	GetMe(c *gin.Context)
@@ -2469,6 +2472,31 @@ func (siw *ServerInterfaceWrapper) GetCheckout(c *gin.Context) {
 	siw.Handler.GetCheckout(c, id)
 }
 
+// CancelCheckout operation middleware
+func (siw *ServerInterfaceWrapper) CancelCheckout(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CancelCheckout(c, id)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(c *gin.Context) {
 
@@ -3259,6 +3287,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/checkouts/preview", wrapper.PreviewCheckout)
 	router.POST(options.BaseURL+"/v1/checkouts", wrapper.CreateCheckout)
 	router.GET(options.BaseURL+"/v1/checkouts/:id", wrapper.GetCheckout)
+	router.POST(options.BaseURL+"/v1/checkouts/:id/cancel", wrapper.CancelCheckout)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/products", wrapper.ListProducts)
 	router.GET(options.BaseURL+"/v1/products/suggest", wrapper.SuggestProducts)

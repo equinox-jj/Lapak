@@ -13,6 +13,7 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/db"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/background"
 )
 
 const (
@@ -61,31 +62,7 @@ func newRelay(pool *pgxpool.Pool, handlers []Handler) (*relay, error) {
 	return r, nil
 }
 
-func run(lc fx.Lifecycle, r *relay) {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-
-	lc.Append(fx.Hook{
-		OnStart: func(context.Context) error {
-			go func() {
-				defer close(done)
-				r.loop(ctx)
-			}()
-
-			return nil
-		},
-		OnStop: func(stopCtx context.Context) error {
-			cancel()
-
-			select {
-			case <-done: // the event in progress has finished
-				return nil
-			case <-stopCtx.Done():
-				return stopCtx.Err()
-			}
-		},
-	})
-}
+func run(lc fx.Lifecycle, r *relay) { background.Go(lc, r.loop) }
 
 func (r *relay) loop(ctx context.Context) {
 	for ctx.Err() == nil {
