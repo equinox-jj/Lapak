@@ -36,13 +36,18 @@ func (b buyer) timeOut(id string) {
 
 func (b buyer) checkEnded(id, status, note string) {
 	b.t.Helper()
+	b.checkEndedWith(id, status, note, 1)
+}
+
+func (b buyer) checkEndedWith(id, status, note string, orders int) {
+	b.t.Helper()
 	got := b.get(id)
 	if got.Status != openapi.CheckoutStatus(status) || got.Orders[0].Status != "cancelled" {
 		b.t.Errorf("got %+v", got)
 	}
 
 	if n := b.count(`SELECT count(*) FROM order_status_history h JOIN orders o ON o.id = h.order_id
-		WHERE o.checkout_id = $1::uuid AND h.status = 'cancelled' AND h.note = $2`, id, note); n != 1 {
+		WHERE o.checkout_id = $1::uuid AND h.status = 'cancelled' AND h.note = $2`, id, note); n != orders {
 		b.t.Errorf("%d entries in the history", n)
 	}
 

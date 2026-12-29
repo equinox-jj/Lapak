@@ -116,7 +116,8 @@ func (h *Handler) CancelCheckout(c *gin.Context, id string) {
 		return
 	}
 
-	if err := h.canceller.Cancel(c.Request.Context(), httpx.CurrentIdentity(c).UserID, checkoutID); err != nil {
+	err = h.canceller.Cancel(c.Request.Context(), httpx.CurrentIdentity(c).UserID, checkoutID, "")
+	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}

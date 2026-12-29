@@ -246,6 +246,21 @@ func (q *Queries) ReserveStock(ctx context.Context, arg ReserveStockParams) (Inv
 	return i, err
 }
 
+const returnStock = `-- name: ReturnStock :exec
+UPDATE inventory SET on_hand = on_hand + $1::bigint WHERE variant_id = $2
+`
+
+type ReturnStockParams struct {
+	Quantity  int64
+	VariantID uuid.UUID
+}
+
+// Has no maximum, because the units were in stock before.
+func (q *Queries) ReturnStock(ctx context.Context, arg ReturnStockParams) error {
+	_, err := q.db.Exec(ctx, returnStock, arg.Quantity, arg.VariantID)
+	return err
+}
+
 const setLowStockThreshold = `-- name: SetLowStockThreshold :exec
 UPDATE inventory SET low_stock_threshold = $1::bigint WHERE variant_id = $2
 `

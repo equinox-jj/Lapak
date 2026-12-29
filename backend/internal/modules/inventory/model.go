@@ -18,6 +18,7 @@ const (
 	reasonRestock    = "restock"
 	reasonAdjustment = "adjustment"
 	reasonSale       = "sale"
+	reasonReturn     = "return"
 )
 
 // TopicLowStock is written once each time the available stock of a variant falls

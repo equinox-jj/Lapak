@@ -239,3 +239,15 @@ func (s *Service) giveBack(ctx context.Context, tx pgx.Tx, paymentID uuid.UUID, 
 
 	return nil
 }
+
+// RefundOrder is for other modules, in their transaction. It gives back what was
+// paid for one order, so the caller must make sure to do it once (BR-ORD-6). The
+// worker sends it to the provider.
+func (s *Service) RefundOrder(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) error {
+	id, err := s.repo.InsertOrderRefund(ctx, tx, orderID)
+	if err != nil {
+		return err
+	}
+
+	return outbox.Write(ctx, tx, topicRefund, refundRequested{RefundID: id})
+}

@@ -133,6 +133,18 @@ func (r *Repository) Consume(ctx context.Context, tx pgx.Tx, item Item) error {
 	return reservedError("consume", item, n, err)
 }
 
+func (r *Repository) Return(ctx context.Context, tx pgx.Tx, item Item) error {
+	err := r.queries.WithTx(tx).ReturnStock(ctx, db.ReturnStockParams{
+		VariantID: item.VariantID,
+		Quantity:  int64(item.Quantity),
+	})
+	if err != nil {
+		return fmt.Errorf("return stock: %w", err)
+	}
+
+	return nil
+}
+
 // InsertMovement records units that came in, or went out when negative.
 func (r *Repository) InsertMovement(
 	ctx context.Context,

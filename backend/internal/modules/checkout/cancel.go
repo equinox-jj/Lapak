@@ -32,8 +32,13 @@ func newExpiryJob(c *Canceller) schedule.Job {
 }
 
 // Cancel ends the user's unpaid checkout with all its orders (BR-ORD-2). It does
-// nothing when that was done before.
-func (c *Canceller) Cancel(ctx context.Context, userID, id uuid.UUID) error {
+// nothing when that was done before. The reason may be empty.
+func (c *Canceller) Cancel(ctx context.Context, userID, id uuid.UUID, reason string) error {
+	to := cancelled
+	if reason != "" {
+		to.note = reason
+	}
+
 	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
 		locked, err := c.repo.Lock(ctx, tx, userID, id)
 		if err != nil {
@@ -42,7 +47,7 @@ func (c *Canceller) Cancel(ctx context.Context, userID, id uuid.UUID) error {
 
 		switch locked.Status {
 		case statusPending:
-			return c.end(ctx, tx, id, cancelled, &userID)
+			return c.end(ctx, tx, id, to, &userID)
 		case statusCancelled:
 			return nil
 		default:

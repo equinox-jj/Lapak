@@ -139,6 +139,16 @@ func (r *Repository) InsertRefunds(ctx context.Context, tx pgx.Tx, paymentID uui
 	return ids, nil
 }
 
+// InsertOrderRefund gives back what was paid for one order.
+func (r *Repository) InsertOrderRefund(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) (uuid.UUID, error) {
+	id, err := r.queries.WithTx(tx).InsertOrderRefund(ctx, orderID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("insert refund of order %s: %w", orderID, err)
+	}
+
+	return id, nil
+}
+
 func (r *Repository) Refund(ctx context.Context, id uuid.UUID) (storedRefund, error) {
 	row, err := r.queries.GetRefund(ctx, id)
 	if err != nil {

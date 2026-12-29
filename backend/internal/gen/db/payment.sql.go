@@ -111,6 +111,21 @@ func (q *Queries) GetRefund(ctx context.Context, id uuid.UUID) (GetRefundRow, er
 	return i, err
 }
 
+const insertOrderRefund = `-- name: InsertOrderRefund :one
+INSERT INTO refunds (payment_id, order_id, amount)
+SELECT p.id, o.id, o.total FROM orders o JOIN payments p ON p.checkout_id = o.checkout_id
+WHERE o.id = $1 AND p.status = 'succeeded'
+RETURNING id
+`
+
+// What was paid for one order, with shipping.
+func (q *Queries) InsertOrderRefund(ctx context.Context, orderID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertOrderRefund, orderID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertPayment = `-- name: InsertPayment :one
 INSERT INTO payments (id, checkout_id, provider, method, amount)
 VALUES ($1, $2, $3, $4::text, $5)
