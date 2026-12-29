@@ -36,12 +36,10 @@ type claims struct {
 
 func (s *signer) sign(userID, sessionID uuid.UUID, now time.Time) (string, error) {
 	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims{
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    issuer,
-			Subject:   userID.String(),
-			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(accessTTL)),
-		},
+		Issuer:    issuer,
+		Subject:   userID.String(),
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(accessTTL)),
 		SessionID: sessionID,
 	}).SignedString(s.secret)
 	if err != nil {

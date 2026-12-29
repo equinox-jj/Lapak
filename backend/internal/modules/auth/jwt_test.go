@@ -35,10 +35,8 @@ func TestAccessToken(t *testing.T) {
 	}
 
 	unsigned, err := jwt.NewWithClaims(jwt.SigningMethodNone, claims{
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    issuer,
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
-		},
+		Issuer:    issuer,
+		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		SessionID: session,
 	}).SignedString(jwt.UnsafeAllowNoneSignatureType)
 	if err != nil {
