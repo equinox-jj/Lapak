@@ -231,7 +231,7 @@ type Product struct {
 type ProductImage struct {
 	ID        uuid.UUID
 	ProductID uuid.UUID
-	Url       string
+	ObjectKey string
 	Position  int32
 }
 

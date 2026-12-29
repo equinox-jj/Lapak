@@ -12,6 +12,7 @@ import (
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/audit"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/storage"
 	"github.com/equinox-jj/Lapak/backend/internal/slug"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
@@ -28,11 +29,12 @@ type (
 		pool   *pgxpool.Pool
 		repo   *Repository
 		stores Stores
+		files  *storage.Storage
 	}
 )
 
-func NewService(pool *pgxpool.Pool, repo *Repository, stores Stores) *Service {
-	return &Service{pool: pool, repo: repo, stores: stores}
+func NewService(pool *pgxpool.Pool, repo *Repository, stores Stores, files *storage.Storage) *Service {
+	return &Service{pool: pool, repo: repo, stores: stores, files: files}
 }
 
 // Categories returns every category by name, not yet as a tree.

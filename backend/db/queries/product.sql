@@ -35,6 +35,15 @@ SELECT * FROM product_variants WHERE product_id = ANY(@product_ids::uuid[]) ORDE
 -- name: ListImages :many
 SELECT * FROM product_images WHERE product_id = ANY(@product_ids::uuid[]) ORDER BY position, id;
 
+-- name: DeleteImages :exec
+DELETE FROM product_images WHERE product_id = @product_id;
+
+-- name: InsertImages :exec
+-- In the order of the keys.
+INSERT INTO product_images (product_id, object_key, position)
+SELECT @product_id, k.object_key, k.n - 1
+FROM unnest(@object_keys::text[]) WITH ORDINALITY AS k (object_key, n);
+
 -- name: InsertVariant :one
 INSERT INTO product_variants (product_id, sku, attributes, price, weight_grams)
 VALUES (@product_id, @sku, @attributes, @price, @weight_grams)

@@ -27,6 +27,15 @@ type Config struct {
 	SMTPURL  string // smtp://user:password@host:port
 	MailFrom string
 
+	// Only the API uses storage, so storage reports these when they are missing.
+	// Clients upload to and read from the public URL, the API uses the other.
+	StorageURL       string
+	StoragePublicURL string
+	StorageBucket    string
+	StorageRegion    string
+	StorageAccessKey string
+	StorageSecretKey string
+
 	// WebURL starts the links in emails.
 	WebURL string
 
@@ -50,6 +59,13 @@ func Load() (Config, error) {
 		WebURL:        os.Getenv("WEB_URL"),
 		AdminEmail:    os.Getenv("ADMIN_EMAIL"),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
+
+		StorageURL:       os.Getenv("STORAGE_URL"),
+		StoragePublicURL: os.Getenv("STORAGE_PUBLIC_URL"),
+		StorageBucket:    os.Getenv("STORAGE_BUCKET"),
+		StorageRegion:    or(os.Getenv("STORAGE_REGION"), "us-east-1"),
+		StorageAccessKey: os.Getenv("STORAGE_ACCESS_KEY"),
+		StorageSecretKey: os.Getenv("STORAGE_SECRET_KEY"),
 
 		DemoSellerEmail:    os.Getenv("DEMO_SELLER_EMAIL"),
 		DemoSellerPassword: os.Getenv("DEMO_SELLER_PASSWORD"),

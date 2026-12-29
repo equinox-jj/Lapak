@@ -18,16 +18,18 @@ This is project setup only: the apps start and connect, and no features or UI co
 Needs Docker, Go 1.27, Node 26, Flutter 3.50, sqlc 1.31.1 and golangci-lint 2.15.
 
 ```sh
-make up                                   # API on :8090, PostgreSQL :5434, Redis :6380, storage :9100 (console :9101), email http://localhost:8026
+make up                                   # API on :8090, PostgreSQL :5434, Redis :6380, storage :9102 (console :9101), email http://localhost:8026
 curl localhost:8090/readyz
 
 cd web && npm install && npm run dev      # http://localhost:3000
 cd mobile && flutter run                  # iOS simulator or Android
 ```
 
-An Android device or emulator reaches the API after `adb reverse tcp:8090 tcp:8090`. A physical iPhone needs your
+An Android device or emulator reaches the API and images after `adb reverse tcp:8090 tcp:8090` and
+`adb reverse tcp:9102 tcp:9102`. A physical iPhone needs your
 computer's address and a published port: `flutter run --dart-define=API_URL=http://<address>:8090`, and the `api`
-port in `docker-compose.yml` bound to `0.0.0.0`.
+port in `docker-compose.yml` bound to `0.0.0.0`. For images, do the same with the `storage` port 9102 and set
+`STORAGE_PUBLIC_URL=http://<address>:9102` in `.env`.
 
 ## Work on it
 

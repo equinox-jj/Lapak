@@ -94,9 +94,10 @@ func (c sellerClient) addProduct(name string, variants ...string) openapi.StoreP
 		`","variants":[`+strings.Join(variants, ",")+`]}`), 201)
 }
 
+// addImage skips the upload, so there is no such file in storage.
 func (c sellerClient) addImage(productID string) {
 	c.t.Helper()
-	c.exec(`INSERT INTO product_images (product_id, url) VALUES ($1::uuid, 'https://example.com/a.jpg')`, productID)
+	c.exec(`INSERT INTO product_images (product_id, object_key) VALUES ($1::uuid, $2)`, productID, uuid.NewString())
 }
 
 func (c sellerClient) setProductStatus(id, status string) *httptest.ResponseRecorder {
@@ -331,6 +332,8 @@ func TestProductsOfAnotherStore(t *testing.T) {
 		{"PATCH", "/products/" + p.Id},
 		{"POST", "/products/" + p.Id + "/variants"},
 		{"PATCH", "/variants/" + p.Variants[0].Id},
+		{"PUT", "/products/" + p.Id + "/images"},
+		{"POST", "/uploads"},
 	} {
 		path := "/v1/stores/" + other.storeID + r.path
 		c.expect(c.send(r.method, path, c.token, "{}"), 404, "STORE_NOT_FOUND")

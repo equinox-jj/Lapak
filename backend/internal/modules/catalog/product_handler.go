@@ -34,7 +34,7 @@ func (h *Handler) ListStoreProducts(c *gin.Context, store string, params openapi
 
 	data := make([]openapi.StoreProduct, len(products))
 	for i, p := range products {
-		data[i] = productBody(p)
+		data[i] = h.productBody(p)
 	}
 
 	page := httpx.Pagination{Limit: limit, HasMore: more}
@@ -81,7 +81,7 @@ func (h *Handler) CreateProduct(c *gin.Context, store string) {
 	}
 
 	c.Header("Location", "/v1/stores/"+storeID.String()+"/products/"+p.ID.String())
-	httpx.JSON(c.Writer, http.StatusCreated, openapi.StoreProductResponse{Data: productBody(p)})
+	httpx.JSON(c.Writer, http.StatusCreated, openapi.StoreProductResponse{Data: h.productBody(p)})
 }
 
 func (h *Handler) UpdateProduct(c *gin.Context, store, product string) {
@@ -114,7 +114,7 @@ func (h *Handler) UpdateProduct(c *gin.Context, store, product string) {
 		return
 	}
 
-	httpx.JSON(c.Writer, http.StatusOK, openapi.StoreProductResponse{Data: productBody(p)})
+	httpx.JSON(c.Writer, http.StatusOK, openapi.StoreProductResponse{Data: h.productBody(p)})
 }
 
 func (h *Handler) CreateVariant(c *gin.Context, store, product string) {
@@ -243,7 +243,7 @@ func variantInput(req openapi.CreateVariantRequest) VariantInput {
 	return in
 }
 
-func productBody(p Product) openapi.StoreProduct {
+func (h *Handler) productBody(p Product) openapi.StoreProduct {
 	body := openapi.StoreProduct{
 		Id:         p.ID.String(),
 		CategoryId: p.CategoryID.String(),
@@ -265,7 +265,11 @@ func productBody(p Product) openapi.StoreProduct {
 	}
 
 	for i, image := range p.Images {
-		body.Images[i] = openapi.ProductImage{Url: image.URL, Position: image.Position}
+		body.Images[i] = openapi.ProductImage{
+			Key:      image.Key,
+			Url:      h.files.PublicURL(image.Key),
+			Position: image.Position,
+		}
 	}
 
 	return body

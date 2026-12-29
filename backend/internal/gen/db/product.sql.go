@@ -12,6 +12,15 @@ import (
 	"github.com/google/uuid"
 )
 
+const deleteImages = `-- name: DeleteImages :exec
+DELETE FROM product_images WHERE product_id = $1
+`
+
+func (q *Queries) DeleteImages(ctx context.Context, productID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteImages, productID)
+	return err
+}
+
 const getVariantProduct = `-- name: GetVariantProduct :one
 SELECT p.id FROM products p JOIN product_variants v ON v.product_id = p.id
 WHERE v.id = $1 AND p.store_id = $2
@@ -27,6 +36,23 @@ func (q *Queries) GetVariantProduct(ctx context.Context, arg GetVariantProductPa
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertImages = `-- name: InsertImages :exec
+INSERT INTO product_images (product_id, object_key, position)
+SELECT $1, k.object_key, k.n - 1
+FROM unnest($2::text[]) WITH ORDINALITY AS k (object_key, n)
+`
+
+type InsertImagesParams struct {
+	ProductID  uuid.UUID
+	ObjectKeys []string
+}
+
+// In the order of the keys.
+func (q *Queries) InsertImages(ctx context.Context, arg InsertImagesParams) error {
+	_, err := q.db.Exec(ctx, insertImages, arg.ProductID, arg.ObjectKeys)
+	return err
 }
 
 const insertProduct = `-- name: InsertProduct :one
@@ -114,7 +140,7 @@ func (q *Queries) InsertVariant(ctx context.Context, arg InsertVariantParams) (P
 }
 
 const listImages = `-- name: ListImages :many
-SELECT id, product_id, url, position FROM product_images WHERE product_id = ANY($1::uuid[]) ORDER BY position, id
+SELECT id, product_id, object_key, position FROM product_images WHERE product_id = ANY($1::uuid[]) ORDER BY position, id
 `
 
 func (q *Queries) ListImages(ctx context.Context, productIds []uuid.UUID) ([]ProductImage, error) {
@@ -129,7 +155,7 @@ func (q *Queries) ListImages(ctx context.Context, productIds []uuid.UUID) ([]Pro
 		if err := rows.Scan(
 			&i.ID,
 			&i.ProductID,
-			&i.Url,
+			&i.ObjectKey,
 			&i.Position,
 		); err != nil {
 			return nil, err

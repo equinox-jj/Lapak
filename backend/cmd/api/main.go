@@ -21,6 +21,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/platform/postgres"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/ratelimit"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/redis"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/storage"
 )
 
 type (
@@ -77,6 +78,8 @@ var (
 		"POST /v1/stores/:storeId/products":              "product:write",
 		"PATCH /v1/stores/:storeId/products/:id":         "product:write",
 		"POST /v1/stores/:storeId/products/:id/variants": "product:write",
+		"PUT /v1/stores/:storeId/products/:id/images":    "product:write",
+		"POST /v1/stores/:storeId/uploads":               "product:write",
 		"PATCH /v1/stores/:storeId/variants/:id":         "product:write",
 		"POST /v1/admin/categories":                      "category:manage",
 		"PATCH /v1/admin/categories/:id":                 "category:manage",
@@ -109,6 +112,7 @@ func options() fx.Option {
 		config.Module,
 		postgres.Module,
 		redis.Module,
+		storage.Module,
 		ratelimit.Module,
 		httpserver.Module,
 		auth.Module,

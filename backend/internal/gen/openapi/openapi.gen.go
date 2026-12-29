@@ -306,6 +306,17 @@ type CreateStoreRequest struct {
 	Name string `json:"name"`
 }
 
+// CreateUploadRequest defines model for CreateUploadRequest.
+type CreateUploadRequest struct {
+	// ContentType image/jpeg, image/png or image/webp
+	//
+	// Example: image/jpeg
+	ContentType string `json:"contentType"`
+
+	// Size Exact size of the file in bytes
+	Size int `json:"size"`
+}
+
 // CreateVariantRequest defines model for CreateVariantRequest.
 type CreateVariantRequest struct {
 	// Attributes At most 10. Names and values have at most 50 characters.
@@ -404,6 +415,9 @@ type Problem struct {
 
 // ProductImage defines model for ProductImage.
 type ProductImage struct {
+	// Key Identifies the image when setting the list
+	Key string `json:"key"`
+
 	// Position The first image has the lowest
 	Position int    `json:"position"`
 	Url      string `json:"url"`
@@ -528,6 +542,12 @@ type Session struct {
 // SessionsResponse defines model for SessionsResponse.
 type SessionsResponse struct {
 	Data []Session `json:"data"`
+}
+
+// SetProductImagesRequest defines model for SetProductImagesRequest.
+type SetProductImagesRequest struct {
+	// Keys Keys of uploads by this store, first image first
+	Keys []string `json:"keys"`
 }
 
 // Store defines model for Store.
@@ -725,6 +745,21 @@ type UpdateVariantRequest struct {
 	Price    *Money `json:"price,omitempty"`
 }
 
+// Upload defines model for Upload.
+type Upload struct {
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Headers Send these with the file, unchanged
+	Headers   map[string]string `json:"headers"`
+	Key       string            `json:"key"`
+	UploadUrl string            `json:"uploadUrl"`
+}
+
+// UploadResponse defines model for UploadResponse.
+type UploadResponse struct {
+	Data Upload `json:"data"`
+}
+
 // User defines model for User.
 type User struct {
 	Email         string `json:"email"`
@@ -853,8 +888,14 @@ type CreateProductJSONRequestBody = CreateProductRequest
 // UpdateProductJSONRequestBody defines body for UpdateProduct for application/json ContentType.
 type UpdateProductJSONRequestBody = UpdateProductRequest
 
+// SetProductImagesJSONRequestBody defines body for SetProductImages for application/json ContentType.
+type SetProductImagesJSONRequestBody = SetProductImagesRequest
+
 // CreateVariantJSONRequestBody defines body for CreateVariant for application/json ContentType.
 type CreateVariantJSONRequestBody = CreateVariantRequest
+
+// CreateUploadJSONRequestBody defines body for CreateUpload for application/json ContentType.
+type CreateUploadJSONRequestBody = CreateUploadRequest
 
 // UpdateVariantJSONRequestBody defines body for UpdateVariant for application/json ContentType.
 type UpdateVariantJSONRequestBody = UpdateVariantRequest
@@ -975,12 +1016,18 @@ type ServerInterface interface {
 	// UpdateProduct Change, publish or archive a product. Fields that are left out stay the same.
 	// (PATCH /v1/stores/{storeId}/products/{id})
 	UpdateProduct(c *gin.Context, storeId string, id string)
+	// SetProductImages Set the images of a product, in order
+	// (PUT /v1/stores/{storeId}/products/{id}/images)
+	SetProductImages(c *gin.Context, storeId string, id string)
 	// CreateVariant Add a variant to a product
 	// (POST /v1/stores/{storeId}/products/{id}/variants)
 	CreateVariant(c *gin.Context, storeId string, id string)
 	// ResubmitStore Ask for approval again after a rejection
 	// (POST /v1/stores/{storeId}/resubmit)
 	ResubmitStore(c *gin.Context, storeId string)
+	// CreateUpload Get a signed URL to upload one image
+	// (POST /v1/stores/{storeId}/uploads)
+	CreateUpload(c *gin.Context, storeId string)
 	// UpdateVariant Change a variant. Fields that are left out stay the same.
 	// (PATCH /v1/stores/{storeId}/variants/{id})
 	UpdateVariant(c *gin.Context, storeId string, id string)
@@ -1791,6 +1838,40 @@ func (siw *ServerInterfaceWrapper) UpdateProduct(c *gin.Context) {
 	siw.Handler.UpdateProduct(c, storeId, id)
 }
 
+// SetProductImages operation middleware
+func (siw *ServerInterfaceWrapper) SetProductImages(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SetProductImages(c, storeId, id)
+}
+
 // CreateVariant operation middleware
 func (siw *ServerInterfaceWrapper) CreateVariant(c *gin.Context) {
 
@@ -1848,6 +1929,31 @@ func (siw *ServerInterfaceWrapper) ResubmitStore(c *gin.Context) {
 	}
 
 	siw.Handler.ResubmitStore(c, storeId)
+}
+
+// CreateUpload operation middleware
+func (siw *ServerInterfaceWrapper) CreateUpload(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateUpload(c, storeId)
 }
 
 // UpdateVariant operation middleware
@@ -1936,6 +2042,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/stores/:storeId/products", wrapper.CreateProduct)
 	router.PATCH(options.BaseURL+"/v1/stores/:storeId/products/:id", wrapper.UpdateProduct)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/products/:id/variants", wrapper.CreateVariant)
+	router.PUT(options.BaseURL+"/v1/stores/:storeId/products/:id/images", wrapper.SetProductImages)
+	router.POST(options.BaseURL+"/v1/stores/:storeId/uploads", wrapper.CreateUpload)
 	router.PATCH(options.BaseURL+"/v1/stores/:storeId/variants/:id", wrapper.UpdateVariant)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/admin/permissions", wrapper.ListPermissions)

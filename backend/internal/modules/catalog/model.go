@@ -21,6 +21,8 @@ var (
 	ErrSKUTaken         = apperr.New("CONFLICT", "Another variant has this SKU.")
 	ErrTooManyVariants  = apperr.New("CONFLICT", "The product has the maximum number of variants.")
 	ErrLastVariant      = apperr.New("CONFLICT", "A published product needs an active variant. Unpublish it first.")
+	ErrLastImage        = apperr.New("CONFLICT", "A published product needs an image. Unpublish it first.")
+	ErrImageUsed        = apperr.New("CONFLICT", "Another product has this image. Upload it again.")
 )
 
 // Values of products.status.
@@ -73,8 +75,16 @@ type (
 	}
 
 	Image struct {
-		URL      string
+		Key      string // in storage
 		Position int
+	}
+
+	// Upload is how the client sends one file to storage.
+	Upload struct {
+		Key       string
+		URL       string
+		Headers   map[string]string
+		ExpiresAt time.Time
 	}
 
 	// Money is an amount as the client wrote it, not checked yet.

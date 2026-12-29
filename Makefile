@@ -50,9 +50,9 @@ test-mobile:
 	cd mobile && flutter test
 
 # Wipes and rebuilds the schema, so it only ever touches TEST_DATABASE_URL.
-test-integration: ## Needs postgres and redis from docker compose
+test-integration: ## Needs postgres, redis and storage from docker compose
 	@: $${TEST_DATABASE_URL:?is not set, see .env.example}
 	docker compose exec -T postgres sh -c 'dropdb -U $$POSTGRES_USER --if-exists lapak_test && createdb -U $$POSTGRES_USER lapak_test'
-	cd backend && export DATABASE_URL="$$TEST_DATABASE_URL" && \
+	cd backend && export DATABASE_URL="$$TEST_DATABASE_URL" STORAGE_BUCKET=lapak-test && \
 		$(GOOSE) up && $(GOOSE) reset && $(GOOSE) up && \
 		go test -race -tags integration -count=1 ./...
