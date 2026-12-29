@@ -342,14 +342,15 @@ type StockReservation struct {
 }
 
 type Store struct {
-	ID          uuid.UUID
-	OwnerID     uuid.UUID
-	Name        string
-	Slug        string
-	Description *string
-	LogoUrl     *string
-	Status      string
-	CreatedAt   time.Time
+	ID           uuid.UUID
+	OwnerID      uuid.UUID
+	Name         string
+	Slug         string
+	Description  *string
+	LogoUrl      *string
+	Status       string
+	CreatedAt    time.Time
+	StatusReason *string
 }
 
 type User struct {

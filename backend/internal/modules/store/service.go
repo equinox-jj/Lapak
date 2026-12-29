@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/equinox-jj/Lapak/backend/internal/slug"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
@@ -25,17 +27,23 @@ type (
 	// Access is the part of the access module that stores need.
 	Access interface {
 		Authorize(ctx context.Context, userID uuid.UUID, permission string, storeID *uuid.UUID) error
+
+		// GrantSeller runs in the caller's transaction. ClearCache must follow
+		// the commit.
+		GrantSeller(ctx context.Context, tx pgx.Tx, actorID, userID, storeID uuid.UUID) error
+		ClearCache(ctx context.Context)
 	}
 
 	Service struct {
+		pool     *pgxpool.Pool
 		repo     *Repository
 		accounts Accounts
 		access   Access
 	}
 )
 
-func NewService(repo *Repository, accounts Accounts, access Access) *Service {
-	return &Service{repo: repo, accounts: accounts, access: access}
+func NewService(pool *pgxpool.Pool, repo *Repository, accounts Accounts, access Access) *Service {
+	return &Service{pool: pool, repo: repo, accounts: accounts, access: access}
 }
 
 // Create opens a store that waits for approval (BR-ACC-2, BR-CAT-1).

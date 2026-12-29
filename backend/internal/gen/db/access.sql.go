@@ -26,6 +26,26 @@ func (q *Queries) AddRolePermissions(ctx context.Context, arg AddRolePermissions
 	return err
 }
 
+const assignSeller = `-- name: AssignSeller :execrows
+INSERT INTO user_roles (user_id, role_id, store_id)
+SELECT $1, id, $2::uuid FROM roles WHERE code = 'seller'
+ON CONFLICT (user_id, role_id, store_id) DO NOTHING
+`
+
+type AssignSellerParams struct {
+	UserID  uuid.UUID
+	StoreID uuid.UUID
+}
+
+// Changes nothing when the user already has the role there.
+func (q *Queries) AssignSeller(ctx context.Context, arg AssignSellerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, assignSeller, arg.UserID, arg.StoreID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const clearRolePermissions = `-- name: ClearRolePermissions :exec
 DELETE FROM role_permissions WHERE role_id = $1
 `

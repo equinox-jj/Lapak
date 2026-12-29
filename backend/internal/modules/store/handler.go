@@ -45,12 +45,7 @@ func (h *Handler) ListMyStores(c *gin.Context) {
 		return
 	}
 
-	data := make([]openapi.Store, len(stores))
-	for i, s := range stores {
-		data[i] = storeBody(s)
-	}
-
-	httpx.JSON(c.Writer, http.StatusOK, openapi.StoresResponse{Data: data})
+	httpx.JSON(c.Writer, http.StatusOK, openapi.StoresResponse{Data: storeBodies(stores)})
 }
 
 func (h *Handler) UpdateStore(c *gin.Context, storeID string) {
@@ -94,6 +89,15 @@ func writeStore(c *gin.Context, s Store, err error) {
 	httpx.JSON(c.Writer, http.StatusOK, openapi.StoreResponse{Data: storeBody(s)})
 }
 
+func storeBodies(stores []Store) []openapi.Store {
+	data := make([]openapi.Store, len(stores))
+	for i, s := range stores {
+		data[i] = storeBody(s)
+	}
+
+	return data
+}
+
 func storeBody(s Store) openapi.Store {
 	body := openapi.Store{
 		Id:     s.ID.String(),
@@ -108,6 +112,10 @@ func storeBody(s Store) openapi.Store {
 
 	if s.LogoURL != "" {
 		body.LogoUrl = &s.LogoURL
+	}
+
+	if s.StatusReason != "" {
+		body.StatusReason = &s.StatusReason
 	}
 
 	return body

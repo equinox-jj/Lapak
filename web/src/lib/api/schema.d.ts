@@ -420,6 +420,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stores to review, oldest first */
+        get: operations["listStores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/stores/{id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                action: components["schemas"]["StoreReviewAction"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve, reject, suspend or reinstate a store
+         * @description A pending store can be approved or rejected, an approved one suspended and a suspended one reinstated. Approval gives the owner the seller role for the store.
+         */
+        post: operations["reviewStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/audit-logs": {
         parameters: {
             query?: never;
@@ -731,9 +771,21 @@ export interface components {
             description?: string;
             logoUrl?: string;
             status: components["schemas"]["StoreStatus"];
+            /** @description What the admin wrote in the last review. Omitted if nothing, and after resubmitting. */
+            statusReason?: string;
         };
         /** @enum {string} */
         StoreStatus: "pending" | "approved" | "rejected" | "suspended";
+        StorePageResponse: {
+            data: components["schemas"]["Store"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        /** @enum {string} */
+        StoreReviewAction: "approve" | "reject" | "suspend" | "reinstate";
+        ReviewStoreRequest: {
+            /** @description Required to reject or suspend. The owner can read it. */
+            reason?: string;
+        };
         Pagination: {
             limit: number;
             /** @description Omitted on the last page */
@@ -1516,6 +1568,68 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    listStores: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["StoreStatus"];
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorePageResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    reviewStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                action: components["schemas"]["StoreReviewAction"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewStoreRequest"];
+            };
+        };
+        responses: {
+            /** @description The store with its new status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     listAuditLogs: {

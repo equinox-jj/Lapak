@@ -55,12 +55,21 @@ func (r *Repository) ListByUser(ctx context.Context, userID uuid.UUID) ([]Store,
 		return nil, fmt.Errorf("list user stores: %w", err)
 	}
 
-	stores := make([]Store, len(rows))
-	for i, row := range rows {
-		stores[i] = toStore(row)
+	return toStores(rows), nil
+}
+
+// List returns at most maxRows stores, oldest first.
+func (r *Repository) List(ctx context.Context, f Filter, maxRows int) ([]Store, error) {
+	rows, err := r.queries.ListStores(ctx, db.ListStoresParams{
+		Status:  f.Status,
+		AfterID: f.AfterID,
+		MaxRows: int64(maxRows),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list stores: %w", err)
 	}
 
-	return stores, nil
+	return toStores(rows), nil
 }
 
 // Update returns ErrNameTaken when another store has the name. The slug is
@@ -93,6 +102,29 @@ func (r *Repository) Resubmit(ctx context.Context, id uuid.UUID) (Store, error) 
 	return toStore(row), nil
 }
 
+// SetStatus reports false unless the store exists with the old status.
+func (r *Repository) SetStatus(
+	ctx context.Context,
+	tx pgx.Tx,
+	id uuid.UUID,
+	oldStatus, newStatus, reason string,
+) (Store, bool, error) {
+	row, err := r.queries.WithTx(tx).SetStoreStatus(ctx, db.SetStoreStatusParams{
+		ID:        id,
+		OldStatus: oldStatus,
+		NewStatus: newStatus,
+		Reason:    reason,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Store{}, false, nil
+	}
+	if err != nil {
+		return Store{}, false, fmt.Errorf("set store status: %w", err)
+	}
+
+	return toStore(row), true, nil
+}
+
 func uniqueError(action string, err error) error {
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pgErr.ConstraintName {
@@ -106,6 +138,15 @@ func uniqueError(action string, err error) error {
 	return fmt.Errorf("%s: %w", action, err)
 }
 
+func toStores(rows []db.Store) []Store {
+	stores := make([]Store, len(rows))
+	for i, row := range rows {
+		stores[i] = toStore(row)
+	}
+
+	return stores
+}
+
 func toStore(row db.Store) Store {
 	s := Store{ID: row.ID, OwnerID: row.OwnerID, Name: row.Name, Slug: row.Slug, Status: row.Status}
 	if row.Description != nil {
@@ -114,6 +155,10 @@ func toStore(row db.Store) Store {
 
 	if row.LogoUrl != nil {
 		s.LogoURL = *row.LogoUrl
+	}
+
+	if row.StatusReason != nil {
+		s.StatusReason = *row.StatusReason
 	}
 
 	return s

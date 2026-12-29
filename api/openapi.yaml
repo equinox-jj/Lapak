@@ -493,6 +493,59 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/admin/stores:
+    get:
+      operationId: listStores
+      summary: Stores to review, oldest first
+      tags: [Admin]
+      x-permission: store:approve
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StoreStatus" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StorePageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/stores/{id}/{action}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - name: action
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/StoreReviewAction" }
+    post:
+      operationId: reviewStore
+      summary: Approve, reject, suspend or reinstate a store
+      description: >-
+        A pending store can be approved or rejected, an approved one suspended
+        and a suspended one reinstated. Approval gives the owner the seller role
+        for the store.
+      tags: [Admin]
+      x-permission: store:approve
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewStoreRequest" }
+      responses:
+        "200":
+          description: The store with its new status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/admin/audit-logs:
     get:
       operationId: listAuditLogs
@@ -865,9 +918,27 @@ components:
         description: { type: string }
         logoUrl: { type: string }
         status: { $ref: "#/components/schemas/StoreStatus" }
+        statusReason:
+          type: string
+          description: What the admin wrote in the last review. Omitted if nothing, and after resubmitting.
     StoreStatus:
       type: string
       enum: [pending, approved, rejected, suspended]
+    StorePageResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Store" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    StoreReviewAction:
+      type: string
+      enum: [approve, reject, suspend, reinstate]
+    ReviewStoreRequest:
+      type: object
+      properties:
+        reason: { type: string, maxLength: 500, description: Required to reject or suspend. The owner can read it. }
     Pagination:
       type: object
       required: [limit, hasMore]

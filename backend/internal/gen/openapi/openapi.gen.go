@@ -45,6 +45,30 @@ func (e RoleScope) Valid() bool {
 	}
 }
 
+// Defines values for StoreReviewAction.
+const (
+	Approve   StoreReviewAction = "approve"
+	Reinstate StoreReviewAction = "reinstate"
+	Reject    StoreReviewAction = "reject"
+	Suspend   StoreReviewAction = "suspend"
+)
+
+// Valid indicates whether the value is a known member of the StoreReviewAction enum.
+func (e StoreReviewAction) Valid() bool {
+	switch e {
+	case Approve:
+		return true
+	case Reinstate:
+		return true
+	case Reject:
+		return true
+	case Suspend:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StoreStatus.
 const (
 	Approved  StoreStatus = "approved"
@@ -304,6 +328,12 @@ type ResetPasswordRequest struct {
 	Token    string `json:"token"`
 }
 
+// ReviewStoreRequest defines model for ReviewStoreRequest.
+type ReviewStoreRequest struct {
+	// Reason Required to reject or suspend. The owner can read it.
+	Reason *string `json:"reason,omitempty"`
+}
+
 // Role defines model for Role.
 type Role struct {
 	Code string `json:"code"`
@@ -391,12 +421,24 @@ type Store struct {
 	// Example: toko-budi
 	Slug   string      `json:"slug"`
 	Status StoreStatus `json:"status"`
+
+	// StatusReason What the admin wrote in the last review. Omitted if nothing, and after resubmitting.
+	StatusReason *string `json:"statusReason,omitempty"`
+}
+
+// StorePageResponse defines model for StorePageResponse.
+type StorePageResponse struct {
+	Data       []Store    `json:"data"`
+	Pagination Pagination `json:"pagination"`
 }
 
 // StoreResponse defines model for StoreResponse.
 type StoreResponse struct {
 	Data Store `json:"data"`
 }
+
+// StoreReviewAction defines model for StoreReviewAction.
+type StoreReviewAction string
 
 // StoreStatus defines model for StoreStatus.
 type StoreStatus string
@@ -530,11 +572,23 @@ type ListAuditLogsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListStoresParams defines parameters for ListStores.
+type ListStoresParams struct {
+	Status *StoreStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int         `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
 type CreateRoleJSONRequestBody = CreateRoleRequest
 
 // UpdateRoleJSONRequestBody defines body for UpdateRole for application/json ContentType.
 type UpdateRoleJSONRequestBody = UpdateRoleRequest
+
+// ReviewStoreJSONRequestBody defines body for ReviewStore for application/json ContentType.
+type ReviewStoreJSONRequestBody = ReviewStoreRequest
 
 // AssignRoleJSONRequestBody defines body for AssignRole for application/json ContentType.
 type AssignRoleJSONRequestBody = AssignRoleRequest
@@ -598,6 +652,12 @@ type ServerInterface interface {
 	// UpdateRole Replace a role's name and permissions. The code and scope never change.
 	// (PUT /v1/admin/roles/{id})
 	UpdateRole(c *gin.Context, id string)
+	// ListStores Stores to review, oldest first
+	// (GET /v1/admin/stores)
+	ListStores(c *gin.Context, params ListStoresParams)
+	// ReviewStore Approve, reject, suspend or reinstate a store
+	// (POST /v1/admin/stores/{id}/{action})
+	ReviewStore(c *gin.Context, id string, action StoreReviewAction)
 	// ListUserRoles The roles a user has, platform roles first
 	// (GET /v1/admin/users/{id}/roles)
 	ListUserRoles(c *gin.Context, id string)
@@ -839,6 +899,83 @@ func (siw *ServerInterfaceWrapper) UpdateRole(c *gin.Context) {
 	}
 
 	siw.Handler.UpdateRole(c, id)
+}
+
+// ListStores operation middleware
+func (siw *ServerInterfaceWrapper) ListStores(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListStoresParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListStores(c, params)
+}
+
+// ReviewStore operation middleware
+func (siw *ServerInterfaceWrapper) ReviewStore(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "action" -------------
+	var action StoreReviewAction
+
+	err = runtime.BindStyledParameterWithOptions("simple", "action", c.Param("action"), &action, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter action: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ReviewStore(c, id, action)
 }
 
 // ListUserRoles operation middleware
@@ -1288,5 +1425,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/v1/admin/users/:id/roles", wrapper.ListUserRoles)
 	router.POST(options.BaseURL+"/v1/admin/users/:id/roles", wrapper.AssignRole)
 	router.DELETE(options.BaseURL+"/v1/admin/users/:id/roles/:assignmentId", wrapper.RemoveRole)
+	router.GET(options.BaseURL+"/v1/admin/stores", wrapper.ListStores)
+	router.POST(options.BaseURL+"/v1/admin/stores/:id/:action", wrapper.ReviewStore)
 	router.GET(options.BaseURL+"/v1/admin/audit-logs", wrapper.ListAuditLogs)
 }
