@@ -325,6 +325,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stores/{storeId}/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /** The store's products in every status, newest first */
+        get: operations["listStoreProducts"];
+        put?: never;
+        /** Add a product as a draft */
+        post: operations["createProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stores/{storeId}/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change, publish or archive a product. Fields that are left out stay the same.
+         * @description Publishing means setting the status to active. It needs an approved store, an active variant and an image. The status of a blocked product cannot be changed.
+         */
+        patch: operations["updateProduct"];
+        trace?: never;
+    };
+    "/v1/stores/{storeId}/products/{id}/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a variant to a product */
+        post: operations["createVariant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stores/{storeId}/variants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a variant. Fields that are left out stay the same.
+         * @description The last active variant of an active product cannot be deactivated.
+         */
+        patch: operations["updateVariant"];
+        trace?: never;
+    };
     "/v1/categories": {
         parameters: {
             query?: never;
@@ -882,6 +968,109 @@ export interface components {
              */
             slug: string;
             children: components["schemas"]["CategoryNode"][];
+        };
+        Money: {
+            /**
+             * @description Whole rupiah
+             * @example 450000
+             */
+            amount: string;
+            /** @example IDR */
+            currency: string;
+        };
+        /**
+         * @description Only an admin can set blocked.
+         * @enum {string}
+         */
+        ProductStatus: "draft" | "active" | "archived" | "blocked";
+        CreateProductRequest: {
+            /** @example Rain Sneaker */
+            name: string;
+            /** @description UUID */
+            categoryId: string;
+            /** @description May have line breaks */
+            description?: string;
+            variants?: components["schemas"]["CreateVariantRequest"][];
+        };
+        UpdateProductRequest: {
+            name?: string;
+            /** @description UUID */
+            categoryId?: string;
+            /** @description Empty removes it */
+            description?: string;
+            status?: components["schemas"]["ProductStatus"];
+        };
+        CreateVariantRequest: {
+            /**
+             * @description Unique across all stores
+             * @example RS-42-BLK
+             */
+            sku: string;
+            /**
+             * @description At most 10. Names and values have at most 50 characters.
+             * @example {
+             *       "size": "42",
+             *       "color": "black"
+             *     }
+             */
+            attributes?: {
+                [key: string]: string;
+            };
+            price: components["schemas"]["Money"];
+            weightGrams: number;
+        };
+        UpdateVariantRequest: {
+            price?: components["schemas"]["Money"];
+            isActive?: boolean;
+        };
+        StoreProductResponse: {
+            data: components["schemas"]["StoreProduct"];
+        };
+        StoreProductPageResponse: {
+            data: components["schemas"]["StoreProduct"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        StoreVariantResponse: {
+            data: components["schemas"]["StoreVariant"];
+        };
+        /** @description A product as its seller sees it */
+        StoreProduct: {
+            /** @description UUID */
+            id: string;
+            /** @description UUID */
+            categoryId: string;
+            name: string;
+            /**
+             * @description Never changes
+             * @example rain-sneaker
+             */
+            slug: string;
+            /** @description Omitted when empty */
+            description?: string;
+            status: components["schemas"]["ProductStatus"];
+            /** @description By SKU, including inactive ones */
+            variants: components["schemas"]["StoreVariant"][];
+            images: components["schemas"]["ProductImage"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        StoreVariant: {
+            /** @description UUID */
+            id: string;
+            sku: string;
+            attributes: {
+                [key: string]: string;
+            };
+            price: components["schemas"]["Money"];
+            weightGrams: number;
+            isActive: boolean;
+        };
+        ProductImage: {
+            url: string;
+            /** @description The first image has the lowest */
+            position: number;
         };
         Pagination: {
             limit: number;
@@ -1452,6 +1641,169 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    listStoreProducts: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ProductStatus"];
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreProductPageResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    createProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProductRequest"];
+            };
+        };
+        responses: {
+            /** @description Product added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreProductResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    updateProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductRequest"];
+            };
+        };
+        responses: {
+            /** @description The changed product */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreProductResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    createVariant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVariantRequest"];
+            };
+        };
+        responses: {
+            /** @description Variant added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreVariantResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    updateVariant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVariantRequest"];
+            };
+        };
+        responses: {
+            /** @description The changed variant */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreVariantResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     listCategories: {

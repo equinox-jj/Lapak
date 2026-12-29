@@ -18,13 +18,21 @@ import (
 
 const maxCategoryNameLen = 60
 
-type Service struct {
-	pool *pgxpool.Pool
-	repo *Repository
-}
+type (
+	// Stores is the part of the store module that the catalog needs.
+	Stores interface {
+		IsApproved(ctx context.Context, id uuid.UUID) (bool, error)
+	}
 
-func NewService(pool *pgxpool.Pool, repo *Repository) *Service {
-	return &Service{pool: pool, repo: repo}
+	Service struct {
+		pool   *pgxpool.Pool
+		repo   *Repository
+		stores Stores
+	}
+)
+
+func NewService(pool *pgxpool.Pool, repo *Repository, stores Stores) *Service {
+	return &Service{pool: pool, repo: repo, stores: stores}
 }
 
 // Categories returns every category by name, not yet as a tree.

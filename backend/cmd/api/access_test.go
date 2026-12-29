@@ -98,7 +98,11 @@ func TestPermissionsAreRequired(t *testing.T) {
 	token := c.tokens(c.login(c.email, password)).AccessToken
 	for route := range routePermissions {
 		method, path, _ := strings.Cut(route, " ")
-		path = strings.NewReplacer(":id", uuid.NewString(), ":assignmentId", uuid.NewString()).Replace(path)
+		path = strings.NewReplacer(
+			":id", uuid.NewString(),
+			":assignmentId", uuid.NewString(),
+			":storeId", uuid.NewString(),
+		).Replace(path)
 		c.expect(c.send(method, path, "", "{}"), 401, "UNAUTHORIZED")
 		c.expect(c.send(method, path, token, "{}"), 403, "FORBIDDEN")
 	}
