@@ -93,6 +93,12 @@ func (s *Service) IsApproved(ctx context.Context, id uuid.UUID) (bool, error) {
 	return store.Status == statusApproved, err
 }
 
+// StoreOf returns the store that the user with this email owns, and reports
+// false when there is none.
+func (s *Service) StoreOf(ctx context.Context, email string) (uuid.UUID, bool, error) {
+	return s.repo.StoreOf(ctx, strings.TrimSpace(email))
+}
+
 func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Changes) (Store, error) {
 	if err := s.authorize(ctx, userID, id); err != nil {
 		return Store{}, err

@@ -41,14 +41,18 @@ func (r *Repository) Insert(
 	return toStore(row), nil
 }
 
-// OwnerHasStore reports whether the user with this email owns a store.
-func (r *Repository) OwnerHasStore(ctx context.Context, email string) (bool, error) {
-	found, err := r.queries.OwnerHasStore(ctx, email)
+// StoreOf returns the store that the user with this email owns, and reports
+// false when there is none.
+func (r *Repository) StoreOf(ctx context.Context, email string) (uuid.UUID, bool, error) {
+	id, err := r.queries.GetStoreOfOwner(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, false, nil
+	}
 	if err != nil {
-		return false, fmt.Errorf("find the owner's store: %w", err)
+		return uuid.Nil, false, fmt.Errorf("find the owner's store: %w", err)
 	}
 
-	return found, nil
+	return id, true, nil
 }
 
 // Get reports false when there is no such store.
