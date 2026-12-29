@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -251,7 +250,7 @@ func (h *Handler) productBody(p Product) openapi.StoreProduct {
 		Slug:       p.Slug,
 		Status:     openapi.ProductStatus(p.Status),
 		Variants:   make([]openapi.StoreVariant, len(p.Variants)),
-		Images:     make([]openapi.ProductImage, len(p.Images)),
+		Images:     h.imageBodies(p.Images),
 		CreatedAt:  p.CreatedAt.UTC(),
 		UpdatedAt:  p.UpdatedAt.UTC(),
 	}
@@ -264,14 +263,6 @@ func (h *Handler) productBody(p Product) openapi.StoreProduct {
 		body.Variants[i] = variantBody(v)
 	}
 
-	for i, image := range p.Images {
-		body.Images[i] = openapi.ProductImage{
-			Key:      image.Key,
-			Url:      h.files.PublicURL(image.Key),
-			Position: image.Position,
-		}
-	}
-
 	return body
 }
 
@@ -280,7 +271,7 @@ func variantBody(v Variant) openapi.StoreVariant {
 		Id:          v.ID.String(),
 		Sku:         v.SKU,
 		Attributes:  v.Attributes,
-		Price:       openapi.Money{Amount: strconv.FormatInt(v.Price, 10), Currency: currency},
+		Price:       moneyBody(v.Price),
 		WeightGrams: v.WeightGrams,
 		IsActive:    v.IsActive,
 	}

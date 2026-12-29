@@ -547,6 +547,83 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CategoryTreeResponse" }
+  /v1/products:
+    get:
+      operationId: listProducts
+      summary: Search active products of approved stores
+      tags: [Catalog]
+      security: []
+      parameters:
+        - { name: q, in: query, description: Words in the name or description, schema: { type: string, maxLength: 100 } }
+        - name: category
+          in: query
+          description: Slug of a category. Includes its subcategories.
+          schema: { type: string }
+        - name: minPrice
+          in: query
+          description: Whole rupiah, compared with the lowest price of the product
+          schema: { type: integer, format: int64, minimum: 0 }
+        - { name: maxPrice, in: query, schema: { type: integer, format: int64, minimum: 0 } }
+        - { name: sort, in: query, schema: { $ref: "#/components/schemas/ProductSort" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - name: cursor
+          in: query
+          description: nextCursor of the previous page, with the same filters and sort
+          schema: { type: string }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/products/suggest:
+    get:
+      operationId: suggestProducts
+      summary: Up to 8 product names with words that start like the query
+      tags: [Catalog]
+      security: []
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 100 } }
+      responses:
+        "200":
+          description: Product names
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuggestionsResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/products/{slug}:
+    parameters:
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getProduct
+      summary: An active product of an approved store
+      tags: [Catalog]
+      security: []
+      responses:
+        "200":
+          description: The product with its active variants
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductResponse" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/products/{slug}/similar:
+    parameters:
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listSimilarProducts
+      summary: Up to 8 other products in the same category, newest first
+      tags: [Catalog]
+      security: []
+      responses:
+        "200":
+          description: Similar products
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductSummariesResponse" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/admin/permissions:
     get:
       operationId: listPermissions
@@ -1282,6 +1359,83 @@ components:
       properties:
         price: { $ref: "#/components/schemas/Money" }
         isActive: { type: boolean }
+    ProductSort:
+      type: string
+      enum: [newest, price_asc, price_desc]
+      default: newest
+    ProductPageResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/ProductSummary" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    ProductSummariesResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/ProductSummary" }
+    SuggestionsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { type: string }
+    ProductResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Product" }
+    ProductSummary:
+      type: object
+      required: [id, name, slug, price, imageUrl, store, soldOut]
+      properties:
+        id: { type: string, description: UUID }
+        name: { type: string }
+        slug: { type: string }
+        price: { $ref: "#/components/schemas/Money" }
+        imageUrl: { type: string, description: The first image }
+        store: { $ref: "#/components/schemas/ProductStore" }
+        soldOut: { type: boolean }
+    Product:
+      type: object
+      required: [id, categoryId, name, slug, store, variants, images]
+      properties:
+        id: { type: string, description: UUID }
+        categoryId: { type: string, description: UUID }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string, description: Omitted when empty }
+        store: { $ref: "#/components/schemas/ProductStore" }
+        variants:
+          type: array
+          description: Active ones, by SKU
+          items: { $ref: "#/components/schemas/ProductVariant" }
+        images:
+          type: array
+          items: { $ref: "#/components/schemas/ProductImage" }
+    ProductStore:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: string, description: UUID }
+        name: { type: string }
+        slug: { type: string }
+    ProductVariant:
+      type: object
+      required: [id, sku, attributes, price, available]
+      properties:
+        id: { type: string, description: UUID }
+        sku: { type: string }
+        attributes:
+          type: object
+          additionalProperties: { type: string }
+        price: { $ref: "#/components/schemas/Money" }
+        available: { type: integer, description: How many can be bought now }
     SetProductImagesRequest:
       type: object
       required: [keys]

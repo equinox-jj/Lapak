@@ -226,6 +226,7 @@ type Product struct {
 	SearchTsv   interface{}
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	MinPrice    *int64
 }
 
 type ProductImage struct {

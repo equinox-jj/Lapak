@@ -33,6 +33,13 @@ const (
 	statusBlocked  = "blocked"
 )
 
+// Orders of the public catalog.
+const (
+	sortNewest    = "newest"
+	sortPriceAsc  = "price_asc"
+	sortPriceDesc = "price_desc"
+)
+
 type (
 	Category struct {
 		ID       uuid.UUID
@@ -124,5 +131,49 @@ type (
 	ProductFilter struct {
 		Status   *string
 		BeforeID *uuid.UUID // the last product of the previous page
+	}
+
+	// Listing is a product in the public catalog.
+	Listing struct {
+		ID       uuid.UUID
+		Name     string
+		Slug     string
+		Price    int64 // rupiah, the lowest of the active variants
+		ImageKey string
+		Store    StoreRef
+		InStock  bool
+	}
+
+	StoreRef struct {
+		ID   uuid.UUID
+		Name string
+		Slug string
+	}
+
+	// ListingDetail is one product in the public catalog.
+	ListingDetail struct {
+		ID          uuid.UUID
+		CategoryID  uuid.UUID
+		Name        string
+		Slug        string
+		Description string // may be empty
+		Store       StoreRef
+		Variants    []ListingVariant // active ones, by SKU
+		Images      []Image          // by position
+	}
+
+	ListingVariant struct {
+		Variant
+		Available int
+	}
+
+	// Search holds nil for filters that are not used.
+	Search struct {
+		Query        *string
+		CategorySlug *string // includes its subcategories
+		MinPrice     *int64
+		MaxPrice     *int64
+		Sort         string
+		AfterID      *uuid.UUID // the last product of the previous page
 	}
 )

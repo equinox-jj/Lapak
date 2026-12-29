@@ -55,3 +55,8 @@ WHERE v.id = @variant_id AND p.store_id = @store_id;
 
 -- name: UpdateVariant :exec
 UPDATE product_variants SET price = @price, is_active = @is_active WHERE id = @id;
+
+-- name: UpdateMinPrice :exec
+UPDATE products p
+SET min_price = (SELECT min(v.price) FROM product_variants v WHERE v.product_id = p.id AND v.is_active)
+WHERE p.id = @id;

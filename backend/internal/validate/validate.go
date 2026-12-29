@@ -54,7 +54,7 @@ func (f *Fields) OptionalText(name, value string, maxLen int) {
 	switch {
 	case utf8.RuneCountInString(value) > maxLen:
 		f.tooLong(name, maxLen)
-	case strings.ContainsFunc(value, unicode.IsControl): // PostgreSQL refuses \x00
+	case !utf8.ValidString(value), strings.ContainsFunc(value, unicode.IsControl): // PostgreSQL refuses \x00
 		f.invalidFormat(name, "Must not contain line breaks or control characters.")
 	}
 }

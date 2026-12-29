@@ -50,15 +50,19 @@ var (
 	// publicRoutes work without an access token; every other route needs one. Keep
 	// it in step with `security: []` in openapi.yaml, which the generator ignores.
 	publicRoutes = map[string]bool{
-		"GET /healthz":                  true,
-		"GET /readyz":                   true,
-		"POST /v1/auth/register":        true,
-		"POST /v1/auth/verify-email":    true,
-		"POST /v1/auth/login":           true,
-		"POST /v1/auth/refresh":         true,
-		"POST /v1/auth/forgot-password": true,
-		"POST /v1/auth/reset-password":  true,
-		"GET /v1/categories":            true,
+		"GET /healthz":                   true,
+		"GET /readyz":                    true,
+		"POST /v1/auth/register":         true,
+		"POST /v1/auth/verify-email":     true,
+		"POST /v1/auth/login":            true,
+		"POST /v1/auth/refresh":          true,
+		"POST /v1/auth/forgot-password":  true,
+		"POST /v1/auth/reset-password":   true,
+		"GET /v1/categories":             true,
+		"GET /v1/products":               true,
+		"GET /v1/products/suggest":       true,
+		"GET /v1/products/:slug":         true,
+		"GET /v1/products/:slug/similar": true,
 	}
 
 	// routePermissions are needed besides an access token. Keep them in step with

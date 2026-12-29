@@ -27,6 +27,27 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for ProductSort.
+const (
+	Newest    ProductSort = "newest"
+	PriceAsc  ProductSort = "price_asc"
+	PriceDesc ProductSort = "price_desc"
+)
+
+// Valid indicates whether the value is a known member of the ProductSort enum.
+func (e ProductSort) Valid() bool {
+	switch e {
+	case Newest:
+		return true
+	case PriceAsc:
+		return true
+	case PriceDesc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProductStatus.
 const (
 	Active   ProductStatus = "active"
@@ -413,6 +434,25 @@ type Problem struct {
 	Type     string        `json:"type"`
 }
 
+// Product defines model for Product.
+type Product struct {
+	// CategoryId UUID
+	CategoryId string `json:"categoryId"`
+
+	// Description Omitted when empty
+	Description *string `json:"description,omitempty"`
+
+	// Id UUID
+	Id     string         `json:"id"`
+	Images []ProductImage `json:"images"`
+	Name   string         `json:"name"`
+	Slug   string         `json:"slug"`
+	Store  ProductStore   `json:"store"`
+
+	// Variants Active ones, by SKU
+	Variants []ProductVariant `json:"variants"`
+}
+
 // ProductImage defines model for ProductImage.
 type ProductImage struct {
 	// Key Identifies the image when setting the list
@@ -423,8 +463,62 @@ type ProductImage struct {
 	Url      string `json:"url"`
 }
 
+// ProductPageResponse defines model for ProductPageResponse.
+type ProductPageResponse struct {
+	Data       []ProductSummary `json:"data"`
+	Pagination Pagination       `json:"pagination"`
+}
+
+// ProductResponse defines model for ProductResponse.
+type ProductResponse struct {
+	Data Product `json:"data"`
+}
+
+// ProductSort defines model for ProductSort.
+type ProductSort string
+
 // ProductStatus Only an admin can set blocked.
 type ProductStatus string
+
+// ProductStore defines model for ProductStore.
+type ProductStore struct {
+	// Id UUID
+	Id   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+// ProductSummariesResponse defines model for ProductSummariesResponse.
+type ProductSummariesResponse struct {
+	Data []ProductSummary `json:"data"`
+}
+
+// ProductSummary defines model for ProductSummary.
+type ProductSummary struct {
+	// Id UUID
+	Id string `json:"id"`
+
+	// ImageUrl The first image
+	ImageUrl string       `json:"imageUrl"`
+	Name     string       `json:"name"`
+	Price    Money        `json:"price"`
+	Slug     string       `json:"slug"`
+	SoldOut  bool         `json:"soldOut"`
+	Store    ProductStore `json:"store"`
+}
+
+// ProductVariant defines model for ProductVariant.
+type ProductVariant struct {
+	Attributes map[string]string `json:"attributes"`
+
+	// Available How many can be bought now
+	Available int `json:"available"`
+
+	// Id UUID
+	Id    string `json:"id"`
+	Price Money  `json:"price"`
+	Sku   string `json:"sku"`
+}
 
 // Profile defines model for Profile.
 type Profile struct {
@@ -647,6 +741,11 @@ type StoresResponse struct {
 	Data []Store `json:"data"`
 }
 
+// SuggestionsResponse defines model for SuggestionsResponse.
+type SuggestionsResponse struct {
+	Data []string `json:"data"`
+}
+
 // Tokens defines model for Tokens.
 type Tokens struct {
 	AccessToken string `json:"accessToken"`
@@ -820,6 +919,29 @@ type ListStoresParams struct {
 
 	// Cursor nextCursor of the previous page
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListProductsParams defines parameters for ListProducts.
+type ListProductsParams struct {
+	// Q Words in the name or description
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Category Slug of a category. Includes its subcategories.
+	Category *string `form:"category,omitempty" json:"category,omitempty"`
+
+	// MinPrice Whole rupiah, compared with the lowest price of the product
+	MinPrice *int64       `form:"minPrice,omitempty" json:"minPrice,omitempty"`
+	MaxPrice *int64       `form:"maxPrice,omitempty" json:"maxPrice,omitempty"`
+	Sort     *ProductSort `form:"sort,omitempty" json:"sort,omitempty"`
+	Limit    *int         `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page, with the same filters and sort
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// SuggestProductsParams defines parameters for SuggestProducts.
+type SuggestProductsParams struct {
+	Q string `form:"q" json:"q"`
 }
 
 // ListStoreProductsParams defines parameters for ListStoreProducts.
@@ -998,6 +1120,18 @@ type ServerInterface interface {
 	// RevokeSession Sign out one device
 	// (DELETE /v1/me/sessions/{id})
 	RevokeSession(c *gin.Context, id string)
+	// ListProducts Search active products of approved stores
+	// (GET /v1/products)
+	ListProducts(c *gin.Context, params ListProductsParams)
+	// SuggestProducts Up to 8 product names with words that start like the query
+	// (GET /v1/products/suggest)
+	SuggestProducts(c *gin.Context, params SuggestProductsParams)
+	// GetProduct An active product of an approved store
+	// (GET /v1/products/{slug})
+	GetProduct(c *gin.Context, slug string)
+	// ListSimilarProducts Up to 8 other products in the same category, newest first
+	// (GET /v1/products/{slug}/similar)
+	ListSimilarProducts(c *gin.Context, slug string)
 	// CreateStore Open a store, which then waits for approval. Needs a verified email.
 	// (POST /v1/stores)
 	CreateStore(c *gin.Context)
@@ -1676,6 +1810,158 @@ func (siw *ServerInterfaceWrapper) RevokeSession(c *gin.Context) {
 	siw.Handler.RevokeSession(c, id)
 }
 
+// ListProducts operation middleware
+func (siw *ServerInterfaceWrapper) ListProducts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProductsParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", c.Request.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter q: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "category" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "category", c.Request.URL.Query(), &params.Category, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter category: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "minPrice" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "minPrice", c.Request.URL.Query(), &params.MinPrice, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter minPrice: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "maxPrice" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "maxPrice", c.Request.URL.Query(), &params.MaxPrice, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter maxPrice: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", c.Request.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter sort: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListProducts(c, params)
+}
+
+// SuggestProducts operation middleware
+func (siw *ServerInterfaceWrapper) SuggestProducts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SuggestProductsParams
+
+	// ------------- Required query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", c.Request.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter q: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SuggestProducts(c, params)
+}
+
+// GetProduct operation middleware
+func (siw *ServerInterfaceWrapper) GetProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetProduct(c, slug)
+}
+
+// ListSimilarProducts operation middleware
+func (siw *ServerInterfaceWrapper) ListSimilarProducts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListSimilarProducts(c, slug)
+}
+
 // CreateStore operation middleware
 func (siw *ServerInterfaceWrapper) CreateStore(c *gin.Context) {
 
@@ -2046,6 +2332,10 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/stores/:storeId/uploads", wrapper.CreateUpload)
 	router.PATCH(options.BaseURL+"/v1/stores/:storeId/variants/:id", wrapper.UpdateVariant)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
+	router.GET(options.BaseURL+"/v1/products", wrapper.ListProducts)
+	router.GET(options.BaseURL+"/v1/products/suggest", wrapper.SuggestProducts)
+	router.GET(options.BaseURL+"/v1/products/:slug", wrapper.GetProduct)
+	router.GET(options.BaseURL+"/v1/products/:slug/similar", wrapper.ListSimilarProducts)
 	router.GET(options.BaseURL+"/v1/admin/permissions", wrapper.ListPermissions)
 	router.GET(options.BaseURL+"/v1/admin/roles", wrapper.ListRoles)
 	router.POST(options.BaseURL+"/v1/admin/roles", wrapper.CreateRole)
