@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for AdjustStockRequestReason.
@@ -935,6 +936,13 @@ type CreateVoucherRequest struct {
 	UsageLimit *int `json:"usageLimit,omitempty"`
 }
 
+// DaySales defines model for DaySales.
+type DaySales struct {
+	Date    openapi_types.Date `json:"date"`
+	Orders  int                `json:"orders"`
+	Revenue Money              `json:"revenue"`
+}
+
 // DraftCheckoutRequest defines model for DraftCheckoutRequest.
 type DraftCheckoutRequest struct {
 	VoucherCode *string `json:"voucherCode,omitempty"`
@@ -1305,6 +1313,23 @@ type ProductReview struct {
 type ProductReviewPageResponse struct {
 	Data       []ProductReview `json:"data"`
 	Pagination Pagination      `json:"pagination"`
+}
+
+// ProductSales defines model for ProductSales.
+type ProductSales struct {
+	// ImageUrl Omitted when there is none
+	ImageUrl *string `json:"imageUrl,omitempty"`
+
+	// Name The current name
+	Name string `json:"name"`
+
+	// ProductId UUID
+	ProductId string `json:"productId"`
+
+	// Sales The prices paid for the units, before discounts and without shipping
+	Sales Money  `json:"sales"`
+	Slug  string `json:"slug"`
+	Units int    `json:"units"`
 }
 
 // ProductSort defines model for ProductSort.
@@ -1695,6 +1720,24 @@ type StoreReviewAction string
 
 // StoreStatus defines model for StoreStatus.
 type StoreStatus string
+
+// StoreSummary defines model for StoreSummary.
+type StoreSummary struct {
+	// Days Every day of the range in order, also those without orders
+	Days   []DaySales `json:"days"`
+	Orders int        `json:"orders"`
+
+	// Revenue The totals of the orders, so with shipping and after discounts
+	Revenue Money `json:"revenue"`
+
+	// TopProducts The 5 products with the highest sales
+	TopProducts []ProductSales `json:"topProducts"`
+}
+
+// StoreSummaryResponse defines model for StoreSummaryResponse.
+type StoreSummaryResponse struct {
+	Data StoreSummary `json:"data"`
+}
 
 // StoreVariant defines model for StoreVariant.
 type StoreVariant struct {
@@ -2112,6 +2155,15 @@ type ListStoreProductsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetStoreSummaryParams defines parameters for GetStoreSummary.
+type GetStoreSummaryParams struct {
+	// From The first day
+	From openapi_types.Date `form:"from" json:"from"`
+
+	// To The last day, which is included. A range has at most 366 days.
+	To openapi_types.Date `form:"to" json:"to"`
+}
+
 // ListStoreVouchersParams defines parameters for ListStoreVouchers.
 type ListStoreVouchersParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -2524,6 +2576,9 @@ type ServerInterface interface {
 	// ReplyToReview Answer a review of one of the store's products, or replace the answer
 	// (PUT /v1/stores/{storeId}/reviews/{id}/reply)
 	ReplyToReview(c *gin.Context, storeId string, id string)
+	// GetStoreSummary What the store sold in a range of days
+	// (GET /v1/stores/{storeId}/summary)
+	GetStoreSummary(c *gin.Context, storeId string, params GetStoreSummaryParams)
 	// CreateUpload Get a signed URL to upload one image
 	// (POST /v1/stores/{storeId}/uploads)
 	CreateUpload(c *gin.Context, storeId string)
@@ -4984,6 +5039,50 @@ func (siw *ServerInterfaceWrapper) ReplyToReview(c *gin.Context) {
 	siw.Handler.ReplyToReview(c, storeId, id)
 }
 
+// GetStoreSummary operation middleware
+func (siw *ServerInterfaceWrapper) GetStoreSummary(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetStoreSummaryParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", c.Request.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter from: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", c.Request.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter to: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetStoreSummary(c, storeId, params)
+}
+
 // CreateUpload operation middleware
 func (siw *ServerInterfaceWrapper) CreateUpload(c *gin.Context) {
 
@@ -5232,6 +5331,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/v1/stores/:storeId/variants/:id", wrapper.UpdateVariant)
 	router.GET(options.BaseURL+"/v1/stores/:storeId/inventory", wrapper.ListStock)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/inventory/:variantId/adjust", wrapper.AdjustStock)
+	router.GET(options.BaseURL+"/v1/stores/:storeId/summary", wrapper.GetStoreSummary)
 	router.GET(options.BaseURL+"/v1/stores/:storeId/orders", wrapper.ListStoreOrders)
 	router.GET(options.BaseURL+"/v1/stores/:storeId/orders/:id", wrapper.GetStoreOrder)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/orders/:id/accept", wrapper.AcceptOrder)

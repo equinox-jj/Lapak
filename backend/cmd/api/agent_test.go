@@ -141,6 +141,10 @@ func TestAgentScopes(t *testing.T) {
 			path += "?q=boot"
 		}
 
+		if strings.HasSuffix(path, "/summary") {
+			path += "?from=2026-03-01&to=2026-03-01"
+		}
+
 		for i, scope := range scopes {
 			w := s.sendKeyed(route.Method, path, secrets[i], "{}", uuid.NewString())
 			refused := w.Code == 403 && strings.Contains(w.Body.String(), `"AGENT_FORBIDDEN"`)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -153,6 +154,62 @@ func (r *Repository) Items(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) ([
 	}
 
 	return items, nil
+}
+
+// SalesByDay returns the days that have paid orders, oldest first.
+func (r *Repository) SalesByDay(ctx context.Context, storeID uuid.UUID, from, to time.Time) ([]DaySales, error) {
+	rows, err := r.queries.SumStoreDays(ctx, db.SumStoreDaysParams{
+		StoreID: storeID,
+		StartAt: startOf(from),
+		EndAt:   startOf(to.AddDate(0, 0, 1)),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sum sales by day: %w", err)
+	}
+
+	days := make([]DaySales, len(rows))
+	for i, row := range rows {
+		days[i] = DaySales{Day: row.Day, Revenue: row.Revenue, Orders: int(row.Orders)}
+	}
+
+	return days, nil
+}
+
+// TopProducts returns the products with the highest sales first.
+func (r *Repository) TopProducts(
+	ctx context.Context,
+	storeID uuid.UUID,
+	from, to time.Time,
+	limit int,
+) ([]ProductSales, error) {
+	rows, err := r.queries.ListTopProducts(ctx, db.ListTopProductsParams{
+		StoreID: storeID,
+		StartAt: startOf(from),
+		EndAt:   startOf(to.AddDate(0, 0, 1)),
+		MaxRows: int64(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list top products: %w", err)
+	}
+
+	products := make([]ProductSales, len(rows))
+	for i, row := range rows {
+		products[i] = ProductSales{
+			ID:       row.ID,
+			Name:     row.Name,
+			Slug:     row.Slug,
+			ImageKey: row.ImageKey,
+			Units:    int(row.Units),
+			Amount:   row.Sales,
+		}
+	}
+
+	return products, nil
+}
+
+// startOf returns when a day begins in Jakarta, which has no daylight saving time.
+func startOf(day time.Time) time.Time {
+	return time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.FixedZone("WIB", 7*60*60))
 }
 
 // BoughtItem returns the product of an item and the status of its order. It

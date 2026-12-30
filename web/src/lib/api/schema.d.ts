@@ -560,6 +560,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stores/{storeId}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * What the store sold in a range of days
+         * @description Counts paid orders by the day they were placed, in Jakarta time. Cancelled orders are left out, also when they are cancelled later.
+         */
+        get: operations["getStoreSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stores/{storeId}/orders": {
         parameters: {
             query?: never;
@@ -2340,6 +2362,36 @@ export interface components {
             /** @example JNE123456 */
             trackingNumber: string;
         };
+        StoreSummaryResponse: {
+            data: components["schemas"]["StoreSummary"];
+        };
+        StoreSummary: {
+            /** @description The totals of the orders, so with shipping and after discounts */
+            revenue: components["schemas"]["Money"];
+            orders: number;
+            /** @description Every day of the range in order, also those without orders */
+            days: components["schemas"]["DaySales"][];
+            /** @description The 5 products with the highest sales */
+            topProducts: components["schemas"]["ProductSales"][];
+        };
+        DaySales: {
+            /** Format: date */
+            date: string;
+            revenue: components["schemas"]["Money"];
+            orders: number;
+        };
+        ProductSales: {
+            /** @description UUID */
+            productId: string;
+            /** @description The current name */
+            name: string;
+            slug: string;
+            /** @description Omitted when there is none */
+            imageUrl?: string;
+            units: number;
+            /** @description The prices paid for the units, before discounts and without shipping */
+            sales: components["schemas"]["Money"];
+        };
         OrderPageResponse: {
             data: components["schemas"]["OrderSummary"][];
             pagination: components["schemas"]["Pagination"];
@@ -3686,6 +3738,38 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getStoreSummary: {
+        parameters: {
+            query: {
+                /** @description The first day */
+                from: string;
+                /** @description The last day, which is included. A range has at most 366 days. */
+                to: string;
+            };
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreSummaryResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
         };
     };
