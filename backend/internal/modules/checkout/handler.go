@@ -1,21 +1,31 @@
 package checkout
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/money"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/idempotency"
 )
 
-type Handler struct{ service *Service }
+type Handler struct {
+	service    *Service
+	idempotent *idempotency.Runner
+}
 
-func NewHandler(service *Service) *Handler { return &Handler{service: service} }
+func NewHandler(service *Service, idempotent *idempotency.Runner) *Handler {
+	return &Handler{service: service, idempotent: idempotent}
+}
 
 func (h *Handler) PreviewCheckout(c *gin.Context) {
 	var req openapi.CheckoutRequest
@@ -37,6 +47,91 @@ func (h *Handler) PreviewCheckout(c *gin.Context) {
 	}
 
 	httpx.JSON(c.Writer, http.StatusOK, openapi.CheckoutPreviewResponse{Data: quoteBody(quote)})
+}
+
+func (h *Handler) CreateCheckout(c *gin.Context, params openapi.CreateCheckoutParams) {
+	var req openapi.CheckoutRequest
+	if err := httpx.Decode(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	in, err := input(req)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	userID := httpx.CurrentIdentity(c).UserID
+	res, err := h.idempotent.Run(c.Request.Context(), idempotency.Request{
+		UserID:    userID,
+		Key:       params.IdempotencyKey,
+		Operation: "POST /v1/checkouts",
+		Body:      req,
+	}, func(ctx context.Context, tx pgx.Tx) (int, any, error) {
+		created, err := h.service.Create(ctx, tx, userID, in)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		return http.StatusCreated, openapi.CheckoutResponse{Data: checkoutBody(created)}, nil
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	// Read the ID back, because a repeat has only the saved response.
+	var body openapi.CheckoutResponse
+	if err := json.Unmarshal(res.Body, &body); err != nil {
+		httpx.Fail(c, fmt.Errorf("decode checkout response: %w", err))
+		return
+	}
+
+	c.Header("Location", "/v1/checkouts/"+body.Data.Id)
+	httpx.JSON(c.Writer, res.Status, body)
+}
+
+func (h *Handler) GetCheckout(c *gin.Context, id string) {
+	checkoutID, err := uuid.Parse(id)
+	if err != nil {
+		httpx.Fail(c, ErrCheckoutNotFound)
+		return
+	}
+
+	found, err := h.service.Checkout(c.Request.Context(), httpx.CurrentIdentity(c).UserID, checkoutID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	httpx.JSON(c.Writer, http.StatusOK, openapi.CheckoutResponse{Data: checkoutBody(found)})
+}
+
+func checkoutBody(k Checkout) openapi.Checkout {
+	body := openapi.Checkout{
+		Id:        k.ID.String(),
+		Status:    openapi.CheckoutStatus(k.Status),
+		Total:     money.Body(k.Total),
+		ExpiresAt: k.ExpiresAt.UTC(),
+		Orders:    make([]openapi.CheckoutOrder, len(k.Orders)),
+	}
+
+	for i, o := range k.Orders {
+		body.Orders[i] = openapi.CheckoutOrder{
+			Id:              o.ID.String(),
+			OrderNumber:     o.Number,
+			Status:          openapi.OrderStatus(o.Status),
+			Store:           openapi.ProductStore{Id: o.StoreID.String(), Name: o.StoreName, Slug: o.StoreSlug},
+			ShippingService: openapi.ShippingService(o.ShippingService),
+			Subtotal:        money.Body(o.Subtotal),
+			ShippingFee:     money.Body(o.ShippingFee),
+			Discount:        money.Body(o.Discount),
+			Total:           money.Body(o.Total),
+		}
+	}
+
+	return body
 }
 
 func input(req openapi.CheckoutRequest) (Input, error) {

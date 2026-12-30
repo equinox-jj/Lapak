@@ -104,8 +104,8 @@ func TestPermissionsAreRequired(t *testing.T) {
 			":assignmentId", uuid.NewString(),
 			":storeId", uuid.NewString(),
 		).Replace(path)
-		c.expect(c.send(method, path, "", "{}"), 401, "UNAUTHORIZED")
-		c.expect(c.send(method, path, token, "{}"), 403, "FORBIDDEN")
+		c.expect(c.sendKeyed(method, path, "", "{}", uuid.NewString()), 401, "UNAUTHORIZED")
+		c.expect(c.sendKeyed(method, path, token, "{}", uuid.NewString()), 403, "FORBIDDEN")
 	}
 }
 

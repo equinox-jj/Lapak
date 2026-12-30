@@ -2,6 +2,7 @@ package checkout
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -11,6 +12,7 @@ import (
 
 var (
 	ErrEmailNotVerified = apperr.New("EMAIL_NOT_VERIFIED", "Verify your email before checking out.")
+	ErrCheckoutNotFound = apperr.New("CHECKOUT_NOT_FOUND", "This checkout does not exist.")
 	ErrCartEmpty        = apperr.New("CONFLICT", "Your cart is empty.")
 	ErrOwnStore         = apperr.New("ITEM_UNAVAILABLE", "You cannot buy from your own store.")
 	ErrVoucherInvalid   = apperr.New("VOUCHER_INVALID", "This voucher does not exist.")
@@ -40,6 +42,29 @@ type (
 		cart.StoreItems
 		Options  []ShippingOption
 		Shipping ShippingOption // the chosen one
+	}
+
+	// Checkout is one payment for the orders of one or more stores.
+	Checkout struct {
+		ID        uuid.UUID
+		Status    string
+		Total     int64 // rupiah
+		ExpiresAt time.Time
+		Orders    []Order // by store name
+	}
+
+	Order struct {
+		ID              uuid.UUID
+		Number          string
+		Status          string
+		StoreID         uuid.UUID
+		StoreName       string
+		StoreSlug       string
+		ShippingService string
+		Subtotal        int64 // rupiah, as all amounts
+		ShippingFee     int64
+		Discount        int64
+		Total           int64
 	}
 )
 

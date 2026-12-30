@@ -30,6 +30,33 @@ func (e AdjustStockRequestReason) Valid() bool {
 	}
 }
 
+// Defines values for CheckoutStatus.
+const (
+	CheckoutStatusCancelled CheckoutStatus = "cancelled"
+	CheckoutStatusDraft     CheckoutStatus = "draft"
+	CheckoutStatusExpired   CheckoutStatus = "expired"
+	CheckoutStatusPaid      CheckoutStatus = "paid"
+	CheckoutStatusPending   CheckoutStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the CheckoutStatus enum.
+func (e CheckoutStatus) Valid() bool {
+	switch e {
+	case CheckoutStatusCancelled:
+		return true
+	case CheckoutStatusDraft:
+		return true
+	case CheckoutStatusExpired:
+		return true
+	case CheckoutStatusPaid:
+		return true
+	case CheckoutStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Ok HealthStatus = "ok"
@@ -39,6 +66,39 @@ const (
 func (e HealthStatus) Valid() bool {
 	switch e {
 	case Ok:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrderStatus.
+const (
+	OrderStatusAwaitingPayment OrderStatus = "awaiting_payment"
+	OrderStatusCancelled       OrderStatus = "cancelled"
+	OrderStatusCompleted       OrderStatus = "completed"
+	OrderStatusDelivered       OrderStatus = "delivered"
+	OrderStatusPaid            OrderStatus = "paid"
+	OrderStatusProcessing      OrderStatus = "processing"
+	OrderStatusShipped         OrderStatus = "shipped"
+)
+
+// Valid indicates whether the value is a known member of the OrderStatus enum.
+func (e OrderStatus) Valid() bool {
+	switch e {
+	case OrderStatusAwaitingPayment:
+		return true
+	case OrderStatusCancelled:
+		return true
+	case OrderStatusCompleted:
+		return true
+	case OrderStatusDelivered:
+		return true
+	case OrderStatusPaid:
+		return true
+	case OrderStatusProcessing:
+		return true
+	case OrderStatusShipped:
 		return true
 	default:
 		return false
@@ -68,22 +128,22 @@ func (e ProductSort) Valid() bool {
 
 // Defines values for ProductStatus.
 const (
-	Active   ProductStatus = "active"
-	Archived ProductStatus = "archived"
-	Blocked  ProductStatus = "blocked"
-	Draft    ProductStatus = "draft"
+	ProductStatusActive   ProductStatus = "active"
+	ProductStatusArchived ProductStatus = "archived"
+	ProductStatusBlocked  ProductStatus = "blocked"
+	ProductStatusDraft    ProductStatus = "draft"
 )
 
 // Valid indicates whether the value is a known member of the ProductStatus enum.
 func (e ProductStatus) Valid() bool {
 	switch e {
-	case Active:
+	case ProductStatusActive:
 		return true
-	case Archived:
+	case ProductStatusArchived:
 		return true
-	case Blocked:
+	case ProductStatusBlocked:
 		return true
-	case Draft:
+	case ProductStatusDraft:
 		return true
 	default:
 		return false
@@ -152,22 +212,22 @@ func (e StoreReviewAction) Valid() bool {
 
 // Defines values for StoreStatus.
 const (
-	Approved  StoreStatus = "approved"
-	Pending   StoreStatus = "pending"
-	Rejected  StoreStatus = "rejected"
-	Suspended StoreStatus = "suspended"
+	StoreStatusApproved  StoreStatus = "approved"
+	StoreStatusPending   StoreStatus = "pending"
+	StoreStatusRejected  StoreStatus = "rejected"
+	StoreStatusSuspended StoreStatus = "suspended"
 )
 
 // Valid indicates whether the value is a known member of the StoreStatus enum.
 func (e StoreStatus) Valid() bool {
 	switch e {
-	case Approved:
+	case StoreStatusApproved:
 		return true
-	case Pending:
+	case StoreStatusPending:
 		return true
-	case Rejected:
+	case StoreStatusRejected:
 		return true
-	case Suspended:
+	case StoreStatusSuspended:
 		return true
 	default:
 		return false
@@ -365,6 +425,37 @@ type CategoryTreeResponse struct {
 	Data []CategoryNode `json:"data"`
 }
 
+// Checkout defines model for Checkout.
+type Checkout struct {
+	// ExpiresAt Until when it can be paid
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Id UUID
+	Id string `json:"id"`
+
+	// Orders One per store, by store name
+	Orders []CheckoutOrder `json:"orders"`
+	Status CheckoutStatus  `json:"status"`
+	Total  Money           `json:"total"`
+}
+
+// CheckoutOrder defines model for CheckoutOrder.
+type CheckoutOrder struct {
+	Discount Money `json:"discount"`
+
+	// Id UUID
+	Id string `json:"id"`
+
+	// OrderNumber Example: ORD-20261227-0001
+	OrderNumber     string          `json:"orderNumber"`
+	ShippingFee     Money           `json:"shippingFee"`
+	ShippingService ShippingService `json:"shippingService"`
+	Status          OrderStatus     `json:"status"`
+	Store           ProductStore    `json:"store"`
+	Subtotal        Money           `json:"subtotal"`
+	Total           Money           `json:"total"`
+}
+
 // CheckoutPreview defines model for CheckoutPreview.
 type CheckoutPreview struct {
 	ShippingFee Money `json:"shippingFee"`
@@ -413,6 +504,14 @@ type CheckoutRequest struct {
 	// VoucherCode There are no vouchers yet
 	VoucherCode *string `json:"voucherCode,omitempty"`
 }
+
+// CheckoutResponse defines model for CheckoutResponse.
+type CheckoutResponse struct {
+	Data Checkout `json:"data"`
+}
+
+// CheckoutStatus defines model for CheckoutStatus.
+type CheckoutStatus string
 
 // CreateAddressRequest defines model for CreateAddressRequest.
 type CreateAddressRequest struct {
@@ -568,6 +667,9 @@ type Money struct {
 	// Currency Example: IDR
 	Currency string `json:"currency"`
 }
+
+// OrderStatus defines model for OrderStatus.
+type OrderStatus string
 
 // Pagination defines model for Pagination.
 type Pagination struct {
@@ -1146,6 +1248,9 @@ type VerifyEmailRequest struct {
 // GuestToken defines model for GuestToken.
 type GuestToken = string
 
+// IdempotencyKey defines model for IdempotencyKey.
+type IdempotencyKey = string
+
 // Me defines model for Me.
 type Me = ProfileResponse
 
@@ -1204,6 +1309,12 @@ type RemoveCartItemParams struct {
 type SetCartItemParams struct {
 	// XGuestToken Names the cart of a guest: a random token that the client makes, of 32 to 128 letters, digits, - or _. Required without an access token, and ignored with one.
 	XGuestToken *GuestToken `json:"X-Guest-Token,omitempty"`
+}
+
+// CreateCheckoutParams defines parameters for CreateCheckout.
+type CreateCheckoutParams struct {
+	// IdempotencyKey A UUID that the client makes for each attempt and sends again when it retries. For 24 hours, the same key and body give the first response again. The same key with another request fails with IDEMPOTENCY_MISMATCH. A request that failed can be corrected and sent with the same key.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // ListProductsParams defines parameters for ListProducts.
@@ -1295,6 +1406,9 @@ type SetCartItemJSONRequestBody = SetCartItemRequest
 
 // MergeCartJSONRequestBody defines body for MergeCart for application/json ContentType.
 type MergeCartJSONRequestBody = MergeCartRequest
+
+// CreateCheckoutJSONRequestBody defines body for CreateCheckout for application/json ContentType.
+type CreateCheckoutJSONRequestBody = CheckoutRequest
 
 // PreviewCheckoutJSONRequestBody defines body for PreviewCheckout for application/json ContentType.
 type PreviewCheckoutJSONRequestBody = CheckoutRequest
@@ -1430,9 +1544,15 @@ type ServerInterface interface {
 	// ListCategories Every category as a tree, by name
 	// (GET /v1/categories)
 	ListCategories(c *gin.Context)
+	// CreateCheckout Order everything in the cart
+	// (POST /v1/checkouts)
+	CreateCheckout(c *gin.Context, params CreateCheckoutParams)
 	// PreviewCheckout What a checkout of the cart would cost, with the shipping options of each store
 	// (POST /v1/checkouts/preview)
 	PreviewCheckout(c *gin.Context)
+	// GetCheckout One of the user's checkouts with its orders
+	// (GET /v1/checkouts/{id})
+	GetCheckout(c *gin.Context, id string)
 	// GetMe The signed-in user, with their roles and permissions
 	// (GET /v1/me)
 	GetMe(c *gin.Context)
@@ -2268,6 +2388,49 @@ func (siw *ServerInterfaceWrapper) ListCategories(c *gin.Context) {
 	siw.Handler.ListCategories(c)
 }
 
+// CreateCheckout operation middleware
+func (siw *ServerInterfaceWrapper) CreateCheckout(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateCheckoutParams
+
+	headers := c.Request.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandler(c, fmt.Errorf("Expected one value for Idempotency-Key, got %d", n), http.StatusBadRequest)
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter Idempotency-Key: %w", err), http.StatusBadRequest)
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		siw.ErrorHandler(c, fmt.Errorf("Header parameter Idempotency-Key is required, but not found"), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateCheckout(c, params)
+}
+
 // PreviewCheckout operation middleware
 func (siw *ServerInterfaceWrapper) PreviewCheckout(c *gin.Context) {
 
@@ -2279,6 +2442,31 @@ func (siw *ServerInterfaceWrapper) PreviewCheckout(c *gin.Context) {
 	}
 
 	siw.Handler.PreviewCheckout(c)
+}
+
+// GetCheckout operation middleware
+func (siw *ServerInterfaceWrapper) GetCheckout(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetCheckout(c, id)
 }
 
 // GetMe operation middleware
@@ -3069,6 +3257,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/v1/cart/items/:variantId", wrapper.SetCartItem)
 	router.POST(options.BaseURL+"/v1/cart/merge", wrapper.MergeCart)
 	router.POST(options.BaseURL+"/v1/checkouts/preview", wrapper.PreviewCheckout)
+	router.POST(options.BaseURL+"/v1/checkouts", wrapper.CreateCheckout)
+	router.GET(options.BaseURL+"/v1/checkouts/:id", wrapper.GetCheckout)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/products", wrapper.ListProducts)
 	router.GET(options.BaseURL+"/v1/products/suggest", wrapper.SuggestProducts)

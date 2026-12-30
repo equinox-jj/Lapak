@@ -1,0 +1,45 @@
+-- name: InsertCheckout :one
+-- Unpaid checkouts expire 15 minutes after stock is reserved (BR-PAY-2).
+INSERT INTO checkouts (user_id, total, expires_at) VALUES (@user_id, @total, now() + interval '15 minutes')
+RETURNING id;
+
+-- name: InsertOrder :one
+-- The date is the one in Jakarta.
+INSERT INTO orders (checkout_id, store_id, order_number, shipping_address, shipping_service,
+                    subtotal, shipping_fee, total)
+VALUES (@checkout_id, @store_id,
+        'ORD-' || to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYYMMDD') || '-' ||
+            lpad(nextval('order_number_seq')::text, greatest(4, length(currval('order_number_seq')::text)), '0'),
+        @shipping_address, @shipping_service, @subtotal, @shipping_fee, @total)
+RETURNING id;
+
+-- name: InsertOrderItems :exec
+-- Each array has one entry per item.
+INSERT INTO order_items (order_id, variant_id, product_name, unit_price, quantity)
+SELECT unnest(@order_ids::uuid[]), unnest(@variant_ids::uuid[]), unnest(@product_names::text[]),
+       unnest(@unit_prices::bigint[]), unnest(@quantities::bigint[]);
+
+-- name: InsertStockReservations :exec
+-- What the orders of the checkout hold, for as long as it can be paid.
+INSERT INTO stock_reservations (checkout_id, variant_id, quantity, expires_at)
+SELECT c.id, i.variant_id, i.quantity, c.expires_at
+FROM checkouts c
+JOIN orders o ON o.checkout_id = c.id
+JOIN order_items i ON i.order_id = o.id
+WHERE c.id = @checkout_id;
+
+-- name: LogCheckoutOrders :exec
+-- Records the current status of every order in the checkout (BR-ORD-1).
+INSERT INTO order_status_history (order_id, status, changed_by)
+SELECT id, status, sqlc.narg(changed_by) FROM orders WHERE checkout_id = @checkout_id;
+
+-- name: GetCheckout :one
+SELECT id, status, total, expires_at FROM checkouts WHERE id = @id AND user_id = @user_id;
+
+-- name: ListCheckoutOrders :many
+SELECT o.id, o.order_number, o.status, o.shipping_service, o.subtotal, o.shipping_fee, o.discount, o.total,
+       s.id AS store_id, s.name AS store_name, s.slug AS store_slug
+FROM orders o
+JOIN stores s ON s.id = o.store_id
+WHERE o.checkout_id = @checkout_id
+ORDER BY s.name, s.id;

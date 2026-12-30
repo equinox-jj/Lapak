@@ -49,7 +49,15 @@ func toUser(row db.User) User {
 
 // ActiveUser reports false when the user is missing, suspended or deleted.
 func (r *Repository) ActiveUser(ctx context.Context, id uuid.UUID) (User, bool, error) {
-	row, err := r.queries.GetActiveUser(ctx, id)
+	return activeUser(ctx, r.queries, id)
+}
+
+func (r *Repository) ActiveUserTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (User, bool, error) {
+	return activeUser(ctx, r.queries.WithTx(tx), id)
+}
+
+func activeUser(ctx context.Context, q *db.Queries, id uuid.UUID) (User, bool, error) {
+	row, err := q.GetActiveUser(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, false, nil
 	}
