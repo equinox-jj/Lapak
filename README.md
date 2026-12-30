@@ -48,9 +48,28 @@ make generate          # Go, TypeScript and Dart code; commit the result
 make lint
 make test
 make test-integration  # after make up; uses its own database
+make load-test         # about 2 minutes, with its own containers and data
 make migrate           # apply new files in backend/db/migrations
 make down
 ```
+
+## Load test results
+
+100 users at once, 100,000 products, measured with k6 on 30 December 2026. The table has the 95th percentile of the
+response times. No request failed.
+
+| | Target | A pause of about 1 s between requests | No pauses |
+|---|---|---|---|
+| Search | 500 ms | 61 ms | 184 ms |
+| Create a checkout | 800 ms | 25 ms | 289 ms |
+| Other reads | 300 ms | 11 ms | 65 ms |
+| Requests per second | | 87 | 1,329 |
+
+- The API, worker, PostgreSQL, Redis and the other services shared 2 cores and at most 4 GB. k6 had other cores.
+- The cores were those of an Apple M4, in Docker. A small cloud server is slower, so measure again after deploying.
+- Without pauses, PostgreSQL uses most of the 2 cores and the API very little.
+- The 100 buyers order from the same 19 products, so checkouts wait for each other. Paying is not included.
+- Each of the three phases lasts 20 seconds. Products had no reviews.
 
 ## Adding a backend feature
 
