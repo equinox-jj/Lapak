@@ -17,6 +17,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/catalog"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/checkout"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/order"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/payment"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/store"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
@@ -40,6 +41,7 @@ type (
 	CartHandler      = cart.Handler
 	CheckoutHandler  = checkout.Handler
 	PaymentHandler   = payment.Handler
+	OrderHandler     = order.Handler
 
 	// server is every endpoint in the contract. Embed each module's *Handler
 	// here; the build fails while an operation in openapi.yaml has no
@@ -56,6 +58,7 @@ type (
 		*CartHandler
 		*CheckoutHandler
 		*PaymentHandler
+		*OrderHandler
 	}
 )
 
@@ -98,6 +101,14 @@ var (
 		"POST /v1/checkouts/:id/cancel":                        "order:create",
 		"POST /v1/checkouts/:id/pay":                           "order:create",
 		"POST /v1/checkouts/preview":                           "order:create",
+		"GET /v1/orders":                                       "order:read_own",
+		"GET /v1/orders/:id":                                   "order:read_own",
+		"POST /v1/orders/:id/cancel":                           "order:read_own",
+		"POST /v1/orders/:id/confirm-delivery":                 "order:read_own",
+		"GET /v1/stores/:storeId/orders":                       "order:fulfill",
+		"GET /v1/stores/:storeId/orders/:id":                   "order:fulfill",
+		"POST /v1/stores/:storeId/orders/:id/accept":           "order:fulfill",
+		"POST /v1/stores/:storeId/orders/:id/ship":             "order:fulfill",
 		"GET /v1/admin/permissions":                            "role:manage",
 		"GET /v1/admin/roles":                                  "role:manage",
 		"POST /v1/admin/roles":                                 "role:manage",
@@ -164,6 +175,7 @@ func options() fx.Option {
 		cart.Module,
 		checkout.Module,
 		payment.Module,
+		order.Module,
 		fx.Provide(
 			func(s *auth.Service) access.Accounts { return s },
 			func(s *auth.Service) store.Accounts { return s },
@@ -174,6 +186,9 @@ func options() fx.Option {
 			func(s *cart.Service) checkout.Carts { return s },
 			func(s *inventory.Service) checkout.Stock { return s },
 			func(s *checkout.Service) payment.Checkouts { return s },
+			func(c *checkout.Canceller) order.Checkouts { return c },
+			func(s *payment.Service) order.Payments { return s },
+			func(s *inventory.Service) order.Stock { return s },
 		),
 		fx.Invoke(func(r *gin.Engine, s server) {
 			openapi.RegisterHandlersWithOptions(r, s, openapi.GinServerOptions{

@@ -1,0 +1,196 @@
+package order
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
+	"github.com/equinox-jj/Lapak/backend/internal/validate"
+)
+
+const maxReasonLen = 500
+
+type (
+	// Checkouts is the part of the checkout module that orders need.
+	Checkouts interface {
+		Cancel(ctx context.Context, userID, id uuid.UUID, reason string) error
+	}
+
+	// Payments is the part of the payment module that orders need.
+	Payments interface {
+		RefundOrder(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) error
+	}
+
+	// Stock is the part of the inventory module that orders need.
+	Stock interface {
+		Return(ctx context.Context, tx pgx.Tx, refID uuid.UUID, items []inventory.Item) error
+	}
+
+	Service struct {
+		pool      *pgxpool.Pool
+		repo      *Repository
+		checkouts Checkouts
+		payments  Payments
+		stock     Stock
+	}
+)
+
+func NewService(
+	pool *pgxpool.Pool,
+	repo *Repository,
+	checkouts Checkouts,
+	payments Payments,
+	stock Stock,
+) *Service {
+	return &Service{pool: pool, repo: repo, checkouts: checkouts, payments: payments, stock: stock}
+}
+
+// List returns one page of orders and whether there is more.
+func (s *Service) List(ctx context.Context, of Party, f Filter, limit int) ([]Summary, bool, error) {
+	list, err := s.repo.List(ctx, of, f, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+
+	if len(list) > limit {
+		return list[:limit], true, nil
+	}
+
+	return list, false, nil
+}
+
+func (s *Service) Order(ctx context.Context, of Party, id uuid.UUID) (Order, error) {
+	var o Order
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		o, err = s.repo.Order(ctx, tx, of, id)
+		return err
+	})
+	if err != nil {
+		return Order{}, err
+	}
+
+	return o, nil
+}
+
+// Cancel ends an order that was not shipped, for its buyer (BR-ORD-2). The
+// reason may be empty.
+func (s *Service) Cancel(ctx context.Context, userID, id uuid.UUID, reason string) (Order, error) {
+	var v validate.Fields
+	v.OptionalMultilineText("reason", reason, maxReasonLen)
+	if err := v.Err(); err != nil {
+		return Order{}, err
+	}
+
+	o, err := s.Order(ctx, Buyer(userID), id)
+	if err != nil {
+		return Order{}, err
+	}
+
+	// The whole checkout ends, in the transaction of its module. That one locks
+	// the checkout before its orders, so this one must not hold an order.
+	if o.Status == AwaitingPayment {
+		if err := s.checkouts.Cancel(ctx, userID, o.CheckoutID, reason); err != nil {
+			return Order{}, err
+		}
+
+		return s.Order(ctx, Buyer(userID), id)
+	}
+
+	if reason == "" {
+		reason = "The buyer cancelled."
+	}
+
+	return s.change(ctx, Buyer(userID), id, func(tx pgx.Tx, order locked) error {
+		if err := s.repo.Move(ctx, tx, id, order.Status, Cancelled, &userID, reason); err != nil {
+			return err
+		}
+
+		if order.Total > 0 {
+			if err := s.payments.RefundOrder(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+
+		// Last, because it makes buyers of the same items wait.
+		return s.returnStock(ctx, tx, id)
+	})
+}
+
+func (s *Service) returnStock(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) error {
+	sold, err := s.repo.Items(ctx, tx, orderID)
+	if err != nil {
+		return err
+	}
+
+	items := make([]inventory.Item, len(sold))
+	for i, item := range sold {
+		items[i] = inventory.Item{VariantID: item.VariantID, Quantity: item.Quantity}
+	}
+
+	return s.stock.Return(ctx, tx, orderID, items)
+}
+
+// ConfirmDelivery is the buyer saying that the goods arrived.
+func (s *Service) ConfirmDelivery(ctx context.Context, userID, id uuid.UUID) (Order, error) {
+	return s.change(ctx, Buyer(userID), id, func(tx pgx.Tx, order locked) error {
+		return s.repo.Move(ctx, tx, id, order.Status, Delivered, &userID, "")
+	})
+}
+
+// Accept is the store starting to prepare the order. The user works there.
+func (s *Service) Accept(ctx context.Context, storeID, userID, id uuid.UUID) (Order, error) {
+	return s.change(ctx, Store(storeID), id, func(tx pgx.Tx, order locked) error {
+		return s.repo.Move(ctx, tx, id, order.Status, Processing, &userID, "")
+	})
+}
+
+// Ship is the store handing the order to a courier.
+func (s *Service) Ship(ctx context.Context, storeID, userID, id uuid.UUID, in ShipInput) (Order, error) {
+	if err := in.check(); err != nil {
+		return Order{}, err
+	}
+
+	return s.change(ctx, Store(storeID), id, func(tx pgx.Tx, order locked) error {
+		if err := s.repo.Move(ctx, tx, id, order.Status, Shipped, &userID, ""); err != nil {
+			return err
+		}
+
+		if in.Service == "" {
+			in.Service = order.ShippingService
+		}
+
+		return s.repo.InsertShipment(ctx, tx, id, in)
+	})
+}
+
+// change locks the order, calls do and returns the order as it is then.
+func (s *Service) change(
+	ctx context.Context,
+	of Party,
+	id uuid.UUID,
+	do func(tx pgx.Tx, order locked) error,
+) (Order, error) {
+	var o Order
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		order, err := s.repo.Lock(ctx, tx, of, id)
+		if err != nil {
+			return err
+		}
+
+		if err := do(tx, order); err != nil {
+			return err
+		}
+
+		o, err = s.repo.Order(ctx, tx, of, id)
+		return err
+	})
+	if err != nil {
+		return Order{}, err
+	}
+
+	return o, nil
+}

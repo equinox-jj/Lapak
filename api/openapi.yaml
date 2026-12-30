@@ -606,6 +606,93 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/orders:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listStoreOrders
+      summary: The store's orders, newest first
+      description: Orders appear here once they are paid.
+      tags: [Order]
+      x-permission: order:fulfill
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/OrderStatus" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/orders/{id}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getStoreOrder
+      summary: One of the store's orders, with the address to ship to
+      tags: [Order]
+      x-permission: order:fulfill
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/orders/{id}/accept:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: acceptOrder
+      summary: Start preparing a paid order
+      tags: [Order]
+      x-permission: order:fulfill
+      responses:
+        "200":
+          description: The order, now processing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/orders/{id}/ship:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: shipOrder
+      summary: Hand an accepted order to a courier
+      tags: [Order]
+      x-permission: order:fulfill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ShipOrderRequest" }
+      responses:
+        "200":
+          description: The order, now shipped
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/cart:
     get:
       operationId: getCart
@@ -834,6 +921,90 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/orders:
+    get:
+      operationId: listOrders
+      summary: The user's orders, newest first
+      tags: [Order]
+      x-permission: order:read_own
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/OrderStatus" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/orders/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getOrder
+      summary: One of the user's orders, as it was at purchase time
+      tags: [Order]
+      x-permission: order:read_own
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/orders/{id}/cancel:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: cancelOrder
+      summary: Cancel an order that was not shipped
+      description: >-
+        A paid order is refunded, with shipping, and its stock comes back. An unpaid order is cancelled
+        together with the other orders of its checkout.
+      tags: [Order]
+      x-permission: order:read_own
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CancelOrderRequest" }
+      responses:
+        "200":
+          description: The cancelled order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/orders/{id}/confirm-delivery:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: confirmDelivery
+      summary: The buyer has the goods
+      description: Happens by itself 7 days after shipping. The order completes 3 days after delivery.
+      tags: [Order]
+      x-permission: order:read_own
+      responses:
+        "200":
+          description: The delivered order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /v1/categories:
     get:
       operationId: listCategories
@@ -1910,6 +2081,141 @@ components:
     OrderStatus:
       type: string
       enum: [awaiting_payment, paid, processing, shipped, delivered, completed, cancelled]
+    CancelOrderRequest:
+      type: object
+      properties:
+        reason: { type: string, maxLength: 500, description: The seller can read it }
+    ShipOrderRequest:
+      type: object
+      required: [courier, trackingNumber]
+      properties:
+        courier: { type: string, maxLength: 50, example: jne }
+        service: { type: string, maxLength: 50, description: The service the buyer chose when left out }
+        trackingNumber: { type: string, maxLength: 100, example: JNE123456 }
+    OrderPageResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/OrderSummary" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    OrderSummary:
+      type: object
+      required: [id, orderNumber, status, store, recipientName, productName, units, total, createdAt]
+      properties:
+        id: { type: string, description: UUID }
+        orderNumber: { type: string, example: ORD-20261227-0001 }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        store: { $ref: "#/components/schemas/ProductStore" }
+        recipientName: { type: string }
+        productName: { type: string, description: The first item }
+        imageUrl: { type: string, description: Of the first item. Omitted when there is none. }
+        units: { type: integer, description: Of all items together }
+        total: { $ref: "#/components/schemas/Money" }
+        createdAt: { type: string, format: date-time }
+    OrderResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Order" }
+    Order:
+      type: object
+      required:
+        - id
+        - orderNumber
+        - checkoutId
+        - status
+        - store
+        - items
+        - shippingAddress
+        - shippingService
+        - subtotal
+        - shippingFee
+        - discount
+        - total
+        - createdAt
+        - history
+        - refunds
+      properties:
+        id: { type: string, description: UUID }
+        orderNumber: { type: string, example: ORD-20261227-0001 }
+        checkoutId: { type: string, description: UUID of the checkout that pays for it }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        store: { $ref: "#/components/schemas/ProductStore" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OrderItem" }
+        shippingAddress: { $ref: "#/components/schemas/OrderAddress" }
+        shippingService: { $ref: "#/components/schemas/ShippingService" }
+        subtotal: { $ref: "#/components/schemas/Money" }
+        shippingFee: { $ref: "#/components/schemas/Money" }
+        discount: { $ref: "#/components/schemas/Money" }
+        total: { $ref: "#/components/schemas/Money" }
+        createdAt: { type: string, format: date-time }
+        history:
+          type: array
+          description: Every status it had, oldest first
+          items: { $ref: "#/components/schemas/OrderEvent" }
+        shipment: { $ref: "#/components/schemas/Shipment" }
+        refunds:
+          type: array
+          items: { $ref: "#/components/schemas/Refund" }
+    OrderItem:
+      type: object
+      required: [id, variantId, attributes, productName, productSlug, unitPrice, quantity, total]
+      properties:
+        id: { type: string, description: UUID }
+        variantId: { type: string, description: UUID }
+        attributes: { type: object, additionalProperties: { type: string } }
+        productName: { type: string, description: At purchase time }
+        productSlug: { type: string }
+        imageUrl: { type: string, description: Omitted when there is none }
+        unitPrice: { $ref: "#/components/schemas/Money" }
+        quantity: { type: integer }
+        total: { $ref: "#/components/schemas/Money" }
+    OrderAddress:
+      type: object
+      description: At purchase time
+      required: [recipientName, phone, line1, city, province, postalCode]
+      properties:
+        recipientName: { type: string }
+        phone: { type: string }
+        line1: { type: string }
+        city: { type: string }
+        province: { type: string }
+        postalCode: { type: string }
+    OrderEvent:
+      type: object
+      required: [status, by, createdAt]
+      properties:
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        by: { $ref: "#/components/schemas/OrderActor" }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
+    OrderActor:
+      type: string
+      enum: [buyer, store, system]
+    Shipment:
+      type: object
+      description: Only when the order was shipped
+      required: [courier, service, trackingNumber, shippedAt]
+      properties:
+        courier: { type: string }
+        service: { type: string }
+        trackingNumber: { type: string }
+        shippedAt: { type: string, format: date-time }
+        deliveredAt: { type: string, format: date-time }
+    Refund:
+      type: object
+      required: [amount, status, createdAt]
+      properties:
+        amount: { $ref: "#/components/schemas/Money" }
+        status: { $ref: "#/components/schemas/RefundStatus" }
+        createdAt: { type: string, format: date-time }
+    RefundStatus:
+      type: string
+      enum: [pending, succeeded, failed]
     CheckoutResponse:
       type: object
       required: [data]

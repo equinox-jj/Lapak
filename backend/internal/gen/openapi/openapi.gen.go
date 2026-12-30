@@ -72,6 +72,27 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for OrderActor.
+const (
+	OrderActorBuyer  OrderActor = "buyer"
+	OrderActorStore  OrderActor = "store"
+	OrderActorSystem OrderActor = "system"
+)
+
+// Valid indicates whether the value is a known member of the OrderActor enum.
+func (e OrderActor) Valid() bool {
+	switch e {
+	case OrderActorBuyer:
+		return true
+	case OrderActorStore:
+		return true
+	case OrderActorSystem:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrderStatus.
 const (
 	OrderStatusAwaitingPayment OrderStatus = "awaiting_payment"
@@ -192,6 +213,27 @@ func (e ProductStatus) Valid() bool {
 	case ProductStatusBlocked:
 		return true
 	case ProductStatusDraft:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RefundStatus.
+const (
+	RefundStatusFailed    RefundStatus = "failed"
+	RefundStatusPending   RefundStatus = "pending"
+	RefundStatusSucceeded RefundStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the RefundStatus enum.
+func (e RefundStatus) Valid() bool {
+	switch e {
+	case RefundStatusFailed:
+		return true
+	case RefundStatusPending:
+		return true
+	case RefundStatusSucceeded:
 		return true
 	default:
 		return false
@@ -384,6 +426,12 @@ type AuditLogsResponse struct {
 type BlockProductRequest struct {
 	// Reason The seller can read it
 	Reason string `json:"reason"`
+}
+
+// CancelOrderRequest defines model for CancelOrderRequest.
+type CancelOrderRequest struct {
+	// Reason The seller can read it
+	Reason *string `json:"reason,omitempty"`
 }
 
 // Cart defines model for Cart.
@@ -716,8 +764,116 @@ type Money struct {
 	Currency string `json:"currency"`
 }
 
+// Order defines model for Order.
+type Order struct {
+	// CheckoutId UUID of the checkout that pays for it
+	CheckoutId string    `json:"checkoutId"`
+	CreatedAt  time.Time `json:"createdAt"`
+	Discount   Money     `json:"discount"`
+
+	// History Every status it had, oldest first
+	History []OrderEvent `json:"history"`
+
+	// Id UUID
+	Id    string      `json:"id"`
+	Items []OrderItem `json:"items"`
+
+	// OrderNumber Example: ORD-20261227-0001
+	OrderNumber string   `json:"orderNumber"`
+	Refunds     []Refund `json:"refunds"`
+
+	// Shipment Only when the order was shipped
+	Shipment *Shipment `json:"shipment,omitempty"`
+
+	// ShippingAddress At purchase time
+	ShippingAddress OrderAddress    `json:"shippingAddress"`
+	ShippingFee     Money           `json:"shippingFee"`
+	ShippingService ShippingService `json:"shippingService"`
+	Status          OrderStatus     `json:"status"`
+	Store           ProductStore    `json:"store"`
+	Subtotal        Money           `json:"subtotal"`
+	Total           Money           `json:"total"`
+}
+
+// OrderActor defines model for OrderActor.
+type OrderActor string
+
+// OrderAddress At purchase time
+type OrderAddress struct {
+	City          string `json:"city"`
+	Line1         string `json:"line1"`
+	Phone         string `json:"phone"`
+	PostalCode    string `json:"postalCode"`
+	Province      string `json:"province"`
+	RecipientName string `json:"recipientName"`
+}
+
+// OrderEvent defines model for OrderEvent.
+type OrderEvent struct {
+	By        OrderActor  `json:"by"`
+	CreatedAt time.Time   `json:"createdAt"`
+	Note      *string     `json:"note,omitempty"`
+	Status    OrderStatus `json:"status"`
+}
+
+// OrderItem defines model for OrderItem.
+type OrderItem struct {
+	Attributes map[string]string `json:"attributes"`
+
+	// Id UUID
+	Id string `json:"id"`
+
+	// ImageUrl Omitted when there is none
+	ImageUrl *string `json:"imageUrl,omitempty"`
+
+	// ProductName At purchase time
+	ProductName string `json:"productName"`
+	ProductSlug string `json:"productSlug"`
+	Quantity    int    `json:"quantity"`
+	Total       Money  `json:"total"`
+	UnitPrice   Money  `json:"unitPrice"`
+
+	// VariantId UUID
+	VariantId string `json:"variantId"`
+}
+
+// OrderPageResponse defines model for OrderPageResponse.
+type OrderPageResponse struct {
+	Data       []OrderSummary `json:"data"`
+	Pagination Pagination     `json:"pagination"`
+}
+
+// OrderResponse defines model for OrderResponse.
+type OrderResponse struct {
+	Data Order `json:"data"`
+}
+
 // OrderStatus defines model for OrderStatus.
 type OrderStatus string
+
+// OrderSummary defines model for OrderSummary.
+type OrderSummary struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Id UUID
+	Id string `json:"id"`
+
+	// ImageUrl Of the first item. Omitted when there is none.
+	ImageUrl *string `json:"imageUrl,omitempty"`
+
+	// OrderNumber Example: ORD-20261227-0001
+	OrderNumber string `json:"orderNumber"`
+
+	// ProductName The first item
+	ProductName   string       `json:"productName"`
+	RecipientName string       `json:"recipientName"`
+	Status        OrderStatus  `json:"status"`
+	Store         ProductStore `json:"store"`
+	Total         Money        `json:"total"`
+
+	// Units Of all items together
+	Units int `json:"units"`
+}
 
 // Pagination defines model for Pagination.
 type Pagination struct {
@@ -909,6 +1065,16 @@ type RefreshRequest struct {
 	RefreshToken string `json:"refreshToken"`
 }
 
+// Refund defines model for Refund.
+type Refund struct {
+	Amount    Money        `json:"amount"`
+	CreatedAt time.Time    `json:"createdAt"`
+	Status    RefundStatus `json:"status"`
+}
+
+// RefundStatus defines model for RefundStatus.
+type RefundStatus string
+
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
 	// Email Example: budi@example.com
@@ -1013,6 +1179,27 @@ type SetCartItemRequest struct {
 type SetProductImagesRequest struct {
 	// Keys Keys of uploads by this store, first image first
 	Keys []string `json:"keys"`
+}
+
+// ShipOrderRequest defines model for ShipOrderRequest.
+type ShipOrderRequest struct {
+	// Courier Example: jne
+	Courier string `json:"courier"`
+
+	// Service The service the buyer chose when left out
+	Service *string `json:"service,omitempty"`
+
+	// TrackingNumber Example: JNE123456
+	TrackingNumber string `json:"trackingNumber"`
+}
+
+// Shipment Only when the order was shipped
+type Shipment struct {
+	Courier        string     `json:"courier"`
+	DeliveredAt    *time.Time `json:"deliveredAt,omitempty"`
+	Service        string     `json:"service"`
+	ShippedAt      time.Time  `json:"shippedAt"`
+	TrackingNumber string     `json:"trackingNumber"`
 }
 
 // ShippingChoice defines model for ShippingChoice.
@@ -1406,6 +1593,15 @@ type PayCheckoutParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListOrdersParams defines parameters for ListOrders.
+type ListOrdersParams struct {
+	Status *OrderStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int         `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListProductsParams defines parameters for ListProducts.
 type ListProductsParams struct {
 	// Q Words in the name or description
@@ -1437,6 +1633,15 @@ type ListStockParams struct {
 	// LowStock Only variants whose available stock is at or below their threshold
 	LowStock *bool `form:"lowStock,omitempty" json:"lowStock,omitempty"`
 	Limit    *int  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListStoreOrdersParams defines parameters for ListStoreOrders.
+type ListStoreOrdersParams struct {
+	Status *OrderStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int         `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Cursor nextCursor of the previous page
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -1517,6 +1722,9 @@ type CreateAddressJSONRequestBody = CreateAddressRequest
 // UpdateAddressJSONRequestBody defines body for UpdateAddress for application/json ContentType.
 type UpdateAddressJSONRequestBody = UpdateAddressRequest
 
+// CancelOrderJSONRequestBody defines body for CancelOrder for application/json ContentType.
+type CancelOrderJSONRequestBody = CancelOrderRequest
+
 // CreateStoreJSONRequestBody defines body for CreateStore for application/json ContentType.
 type CreateStoreJSONRequestBody = CreateStoreRequest
 
@@ -1525,6 +1733,9 @@ type UpdateStoreJSONRequestBody = UpdateStoreRequest
 
 // AdjustStockJSONRequestBody defines body for AdjustStock for application/json ContentType.
 type AdjustStockJSONRequestBody = AdjustStockRequest
+
+// ShipOrderJSONRequestBody defines body for ShipOrder for application/json ContentType.
+type ShipOrderJSONRequestBody = ShipOrderRequest
 
 // CreateProductJSONRequestBody defines body for CreateProduct for application/json ContentType.
 type CreateProductJSONRequestBody = CreateProductRequest
@@ -1681,6 +1892,18 @@ type ServerInterface interface {
 	// RevokeSession Sign out one device
 	// (DELETE /v1/me/sessions/{id})
 	RevokeSession(c *gin.Context, id string)
+	// ListOrders The user's orders, newest first
+	// (GET /v1/orders)
+	ListOrders(c *gin.Context, params ListOrdersParams)
+	// GetOrder One of the user's orders, as it was at purchase time
+	// (GET /v1/orders/{id})
+	GetOrder(c *gin.Context, id string)
+	// CancelOrder Cancel an order that was not shipped
+	// (POST /v1/orders/{id}/cancel)
+	CancelOrder(c *gin.Context, id string)
+	// ConfirmDelivery The buyer has the goods
+	// (POST /v1/orders/{id}/confirm-delivery)
+	ConfirmDelivery(c *gin.Context, id string)
 	// ListProducts Search active products of approved stores
 	// (GET /v1/products)
 	ListProducts(c *gin.Context, params ListProductsParams)
@@ -1711,6 +1934,18 @@ type ServerInterface interface {
 	// AdjustStock Add or remove units
 	// (POST /v1/stores/{storeId}/inventory/{variantId}/adjust)
 	AdjustStock(c *gin.Context, storeId string, variantId string)
+	// ListStoreOrders The store's orders, newest first
+	// (GET /v1/stores/{storeId}/orders)
+	ListStoreOrders(c *gin.Context, storeId string, params ListStoreOrdersParams)
+	// GetStoreOrder One of the store's orders, with the address to ship to
+	// (GET /v1/stores/{storeId}/orders/{id})
+	GetStoreOrder(c *gin.Context, storeId string, id string)
+	// AcceptOrder Start preparing a paid order
+	// (POST /v1/stores/{storeId}/orders/{id}/accept)
+	AcceptOrder(c *gin.Context, storeId string, id string)
+	// ShipOrder Hand an accepted order to a courier
+	// (POST /v1/stores/{storeId}/orders/{id}/ship)
+	ShipOrder(c *gin.Context, storeId string, id string)
 	// ListStoreProducts The store's products in every status, newest first
 	// (GET /v1/stores/{storeId}/products)
 	ListStoreProducts(c *gin.Context, storeId string, params ListStoreProductsParams)
@@ -2793,6 +3028,124 @@ func (siw *ServerInterfaceWrapper) RevokeSession(c *gin.Context) {
 	siw.Handler.RevokeSession(c, id)
 }
 
+// ListOrders operation middleware
+func (siw *ServerInterfaceWrapper) ListOrders(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrdersParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListOrders(c, params)
+}
+
+// GetOrder operation middleware
+func (siw *ServerInterfaceWrapper) GetOrder(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetOrder(c, id)
+}
+
+// CancelOrder operation middleware
+func (siw *ServerInterfaceWrapper) CancelOrder(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CancelOrder(c, id)
+}
+
+// ConfirmDelivery operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmDelivery(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ConfirmDelivery(c, id)
+}
+
 // ListProducts operation middleware
 func (siw *ServerInterfaceWrapper) ListProducts(c *gin.Context) {
 
@@ -3113,6 +3466,160 @@ func (siw *ServerInterfaceWrapper) AdjustStock(c *gin.Context) {
 	}
 
 	siw.Handler.AdjustStock(c, storeId, variantId)
+}
+
+// ListStoreOrders operation middleware
+func (siw *ServerInterfaceWrapper) ListStoreOrders(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListStoreOrdersParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListStoreOrders(c, storeId, params)
+}
+
+// GetStoreOrder operation middleware
+func (siw *ServerInterfaceWrapper) GetStoreOrder(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetStoreOrder(c, storeId, id)
+}
+
+// AcceptOrder operation middleware
+func (siw *ServerInterfaceWrapper) AcceptOrder(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.AcceptOrder(c, storeId, id)
+}
+
+// ShipOrder operation middleware
+func (siw *ServerInterfaceWrapper) ShipOrder(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ShipOrder(c, storeId, id)
 }
 
 // ListStoreProducts operation middleware
@@ -3461,6 +3968,10 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/v1/stores/:storeId/variants/:id", wrapper.UpdateVariant)
 	router.GET(options.BaseURL+"/v1/stores/:storeId/inventory", wrapper.ListStock)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/inventory/:variantId/adjust", wrapper.AdjustStock)
+	router.GET(options.BaseURL+"/v1/stores/:storeId/orders", wrapper.ListStoreOrders)
+	router.GET(options.BaseURL+"/v1/stores/:storeId/orders/:id", wrapper.GetStoreOrder)
+	router.POST(options.BaseURL+"/v1/stores/:storeId/orders/:id/accept", wrapper.AcceptOrder)
+	router.POST(options.BaseURL+"/v1/stores/:storeId/orders/:id/ship", wrapper.ShipOrder)
 	router.GET(options.BaseURL+"/v1/cart", wrapper.GetCart)
 	router.DELETE(options.BaseURL+"/v1/cart/items/:variantId", wrapper.RemoveCartItem)
 	router.PUT(options.BaseURL+"/v1/cart/items/:variantId", wrapper.SetCartItem)
@@ -3471,6 +3982,10 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/checkouts/:id/cancel", wrapper.CancelCheckout)
 	router.POST(options.BaseURL+"/v1/checkouts/:id/pay", wrapper.PayCheckout)
 	router.POST(options.BaseURL+"/v1/webhooks/payments/:provider", wrapper.ReceivePaymentWebhook)
+	router.GET(options.BaseURL+"/v1/orders", wrapper.ListOrders)
+	router.GET(options.BaseURL+"/v1/orders/:id", wrapper.GetOrder)
+	router.POST(options.BaseURL+"/v1/orders/:id/cancel", wrapper.CancelOrder)
+	router.POST(options.BaseURL+"/v1/orders/:id/confirm-delivery", wrapper.ConfirmDelivery)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/products", wrapper.ListProducts)
 	router.GET(options.BaseURL+"/v1/products/suggest", wrapper.SuggestProducts)

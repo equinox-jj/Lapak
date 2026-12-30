@@ -42,6 +42,13 @@ SELECT p.id, o.id, o.total FROM payments p JOIN orders o ON o.checkout_id = p.ch
 WHERE p.id = @payment_id AND o.total > 0
 RETURNING id;
 
+-- name: InsertOrderRefund :one
+-- What was paid for one order, with shipping.
+INSERT INTO refunds (payment_id, order_id, amount)
+SELECT p.id, o.id, o.total FROM orders o JOIN payments p ON p.checkout_id = o.checkout_id
+WHERE o.id = @order_id AND p.status = 'succeeded'
+RETURNING id;
+
 -- name: GetRefund :one
 SELECT r.id, r.status, r.amount, p.provider, COALESCE(p.provider_ref, '')::text AS provider_ref
 FROM refunds r JOIN payments p ON p.id = r.payment_id

@@ -84,7 +84,7 @@ func (s *Service) SetLowStockThreshold(ctx context.Context, tx pgx.Tx, variantID
 // Reserve holds units for an unpaid checkout. It returns ErrInsufficientStock
 // when any item has too few, and the caller must then roll back.
 //
-// Reserve, Release and Consume lock variants in the order of their IDs. Pass all
+// Reserve, Release, Consume and Return lock variants in the order of their IDs. Pass all
 // items of a transaction in one call, or two transactions can deadlock.
 func (s *Service) Reserve(ctx context.Context, tx pgx.Tx, items []Item) error {
 	return inOrder(items, func(item Item) error {
@@ -111,6 +111,18 @@ func (s *Service) Consume(ctx context.Context, tx pgx.Tx, refID uuid.UUID, items
 		}
 
 		return s.repo.InsertMovement(ctx, tx, item.VariantID, -item.Quantity, reasonSale, &refID)
+	})
+}
+
+// Return puts units back that were sold, such as those of a cancelled order. The
+// reference says where they come from.
+func (s *Service) Return(ctx context.Context, tx pgx.Tx, refID uuid.UUID, items []Item) error {
+	return inOrder(items, func(item Item) error {
+		if err := s.repo.Return(ctx, tx, item); err != nil {
+			return err
+		}
+
+		return s.repo.InsertMovement(ctx, tx, item.VariantID, item.Quantity, reasonReturn, &refID)
 	})
 }
 

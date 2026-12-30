@@ -51,6 +51,10 @@ WHERE variant_id = @variant_id AND reserved >= @quantity::bigint;
 UPDATE inventory SET on_hand = on_hand - @quantity::bigint, reserved = reserved - @quantity::bigint
 WHERE variant_id = @variant_id AND reserved >= @quantity::bigint;
 
+-- name: ReturnStock :exec
+-- Has no maximum, because the units were in stock before.
+UPDATE inventory SET on_hand = on_hand + @quantity::bigint WHERE variant_id = @variant_id;
+
 -- name: InsertStockMovement :exec
 INSERT INTO stock_movements (variant_id, quantity, reason, ref_id)
 VALUES (@variant_id, @quantity::bigint, @reason, sqlc.narg(ref_id));
