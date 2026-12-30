@@ -41,8 +41,8 @@ func newPasswordResetHandler(n *Notifier) outbox.Handler {
 	return outbox.Handler{Topic: TopicPasswordResetRequested, Handle: n.sendPasswordReset}
 }
 
-func (n *Notifier) sendVerification(ctx context.Context, payload []byte) error {
-	user, found, err := n.recipient(ctx, payload)
+func (n *Notifier) sendVerification(ctx context.Context, e outbox.Event) error {
+	user, found, err := n.recipient(ctx, e)
 	if err != nil || !found || user.EmailVerified {
 		return err
 	}
@@ -66,8 +66,8 @@ The link works for 24 hours. If you did not create a Lapak account, you can igno
 	})
 }
 
-func (n *Notifier) sendPasswordReset(ctx context.Context, payload []byte) error {
-	user, found, err := n.recipient(ctx, payload)
+func (n *Notifier) sendPasswordReset(ctx context.Context, e outbox.Event) error {
+	user, found, err := n.recipient(ctx, e)
 	if err != nil || !found {
 		return err
 	}
@@ -93,9 +93,9 @@ If you did not ask for this, you can ignore this email. Your password stays the 
 }
 
 // recipient reports false when the user should no longer get email.
-func (n *Notifier) recipient(ctx context.Context, payload []byte) (User, bool, error) {
+func (n *Notifier) recipient(ctx context.Context, e outbox.Event) (User, bool, error) {
 	var event UserEvent
-	if err := json.Unmarshal(payload, &event); err != nil {
+	if err := json.Unmarshal(e.Payload, &event); err != nil {
 		return User{}, false, fmt.Errorf("decode event: %w", err)
 	}
 

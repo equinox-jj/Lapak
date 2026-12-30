@@ -99,7 +99,7 @@ func (r *Repository) Order(ctx context.Context, tx pgx.Tx, of Party, id uuid.UUI
 		return Order{}, err
 	}
 
-	if o.History, err = history(ctx, q, id, row.UserID); err != nil {
+	if o.History, err = history(ctx, q, id, row.UserID, 0); err != nil {
 		return Order{}, err
 	}
 
@@ -144,8 +144,14 @@ func (r *Repository) Items(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) ([
 	return items, nil
 }
 
-func history(ctx context.Context, q *db.Queries, orderID, buyerID uuid.UUID) ([]Change, error) {
-	rows, err := q.ListOrderHistory(ctx, orderID)
+// ChangesAfter returns the changes that came after one, or all after 0. The
+// caller must have checked that the buyer owns the order.
+func (r *Repository) ChangesAfter(ctx context.Context, orderID, buyerID uuid.UUID, id int64) ([]Change, error) {
+	return history(ctx, r.queries, orderID, buyerID, id)
+}
+
+func history(ctx context.Context, q *db.Queries, orderID, buyerID uuid.UUID, afterID int64) ([]Change, error) {
+	rows, err := q.ListOrderHistory(ctx, db.ListOrderHistoryParams{OrderID: orderID, AfterID: afterID})
 	if err != nil {
 		return nil, fmt.Errorf("list order history: %w", err)
 	}
@@ -159,7 +165,7 @@ func history(ctx context.Context, q *db.Queries, orderID, buyerID uuid.UUID) ([]
 			by = byBuyer
 		}
 
-		changes[i] = Change{Status: Status(row.Status), By: by, Note: row.Note, CreatedAt: row.CreatedAt}
+		changes[i] = Change{ID: row.ID, Status: Status(row.Status), By: by, Note: row.Note, CreatedAt: row.CreatedAt}
 	}
 
 	return changes, nil
@@ -272,7 +278,7 @@ func (r *Repository) Move(
 		}
 	}
 
-	return outbox.Write(ctx, tx, TopicStatusChanged, StatusChanged{OrderID: id, Status: to})
+	return outbox.Write(ctx, tx, TopicStatusChanged, StatusChanged{OrderID: id, Status: to, ChangedBy: by})
 }
 
 func (r *Repository) InsertShipment(ctx context.Context, tx pgx.Tx, orderID uuid.UUID, in ShipInput) error {

@@ -958,6 +958,32 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/orders/{id}/events:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: streamOrderEvents
+      summary: Follow the status of an order as it changes
+      description: >-
+        Server-sent events. Each has the type `status`, an ID and an OrderEvent as its data. It starts
+        with every status so far, or with those after Last-Event-ID. The server ends the stream after 15
+        minutes at most; connect again with a current access token.
+      tags: [Order]
+      x-permission: order:read_own
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          description: The ID of the last event that arrived. Browsers send it when they connect again.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/orders/{id}/cancel:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1005,6 +1031,62 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/notifications:
+    get:
+      operationId: listNotifications
+      summary: The user's notifications, newest first
+      tags: [Notification]
+      parameters:
+        - { name: unread, in: query, description: Only those that were not read, schema: { type: boolean, default: false } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/notifications/{id}/read:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: readNotification
+      summary: Mark a notification as read
+      tags: [Notification]
+      responses:
+        "204": { description: Read }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/me/notification-preferences:
+    get:
+      operationId: listNotificationPreferences
+      summary: Every type of notification on every channel. All are on until the user turns them off.
+      tags: [Me]
+      responses:
+        "200":
+          description: Every preference, so there is no pagination
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPreferencesResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: setNotificationPreference
+      summary: Turn one type on or off on one channel
+      description: Emails about the security of the account are always sent.
+      tags: [Me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationPreference" }
+      responses:
+        "204": { description: Saved }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/categories:
     get:
       operationId: listCategories
@@ -2081,6 +2163,55 @@ components:
     OrderStatus:
       type: string
       enum: [awaiting_payment, paid, processing, shipped, delivered, completed, cancelled]
+    NotificationPageResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Notification" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    Notification:
+      type: object
+      required: [id, type, title, data, isRead, createdAt]
+      properties:
+        id: { type: string, description: UUID }
+        type: { $ref: "#/components/schemas/NotificationType" }
+        title: { type: string, example: Your order ORD-20261227-0001 was shipped. }
+        data: { $ref: "#/components/schemas/NotificationData" }
+        isRead: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    NotificationData:
+      type: object
+      description: UUIDs of what it is about, to open the right screen
+      properties:
+        orderId: { type: string }
+        checkoutId: { type: string }
+        storeId: { type: string, description: Only when it is for the people of a store }
+        variantId: { type: string }
+    NotificationType:
+      type: string
+      description: >-
+        order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the
+        people of a store.
+      enum: [order_update, store_order, low_stock]
+    NotificationChannel:
+      type: string
+      enum: [in_app, email]
+    NotificationPreferencesResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/NotificationPreference" }
+    NotificationPreference:
+      type: object
+      required: [type, channel, enabled]
+      properties:
+        type: { $ref: "#/components/schemas/NotificationType" }
+        channel: { $ref: "#/components/schemas/NotificationChannel" }
+        enabled: { type: boolean }
     CancelOrderRequest:
       type: object
       properties:

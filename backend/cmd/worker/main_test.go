@@ -226,3 +226,33 @@ func TestSendsRefunds(t *testing.T) {
 		t.Errorf("the provider got %+v", got)
 	}
 }
+
+// An event becomes a notification and an email.
+func TestNotifies(t *testing.T) {
+	var pool *pgxpool.Pool
+	app := fxtest.New(t, options(), fx.Populate(&pool))
+	app.RequireStart()
+	t.Cleanup(func() { app.RequireStop() })
+
+	email := uuid.NewString() + "@example.com"
+	_, err := pool.Exec(t.Context(), `
+		WITH u AS (
+			INSERT INTO users (email, full_name, email_verified_at) VALUES ($1, 'Budi', now()) RETURNING id
+		)
+		INSERT INTO outbox_events (topic, payload)
+		SELECT 'checkout.expired', jsonb_build_object('checkoutId', gen_random_uuid(), 'userId', id) FROM u`, email)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if text := waitForEmail(t, email); !strings.Contains(text, "Your checkout expired") {
+		t.Errorf("email text: %s", text)
+	}
+
+	var n int
+	err = pool.QueryRow(t.Context(), `SELECT count(*) FROM notifications n JOIN users u ON u.id = n.user_id
+		WHERE u.email = $1 AND n.type = 'order_update'`, email).Scan(&n)
+	if err != nil || n != 1 {
+		t.Errorf("%d notifications, %v", n, err)
+	}
+}

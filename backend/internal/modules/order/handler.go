@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"go.uber.org/fx"
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
@@ -16,12 +17,15 @@ import (
 )
 
 type Handler struct {
-	service *Service
-	files   *storage.Storage
+	service  *Service
+	files    *storage.Storage
+	stopping <-chan struct{} // closed when the app stops, to end the streams
 }
 
-func NewHandler(service *Service, files *storage.Storage) *Handler {
-	return &Handler{service: service, files: files}
+func NewHandler(lc fx.Lifecycle, service *Service, files *storage.Storage) *Handler {
+	stopping := make(chan struct{})
+	lc.Append(fx.StopHook(func() { close(stopping) }))
+	return &Handler{service: service, files: files, stopping: stopping}
 }
 
 func (h *Handler) ListOrders(c *gin.Context, params openapi.ListOrdersParams) {
@@ -242,12 +246,7 @@ func (h *Handler) write(c *gin.Context, o Order, err error) {
 	}
 
 	for i, change := range o.History {
-		body.History[i] = openapi.OrderEvent{
-			Status:    openapi.OrderStatus(change.Status),
-			By:        openapi.OrderActor(change.By),
-			Note:      change.Note,
-			CreatedAt: change.CreatedAt.UTC(),
-		}
+		body.History[i] = changeBody(change)
 	}
 
 	for i, refund := range o.Refunds {
@@ -279,6 +278,15 @@ func (h *Handler) imageURL(key string) *string {
 	}
 
 	return new(h.files.PublicURL(key))
+}
+
+func changeBody(change Change) openapi.OrderEvent {
+	return openapi.OrderEvent{
+		Status:    openapi.OrderStatus(change.Status),
+		By:        openapi.OrderActor(change.By),
+		Note:      change.Note,
+		CreatedAt: change.CreatedAt.UTC(),
+	}
 }
 
 func storeBody(s StoreRef) openapi.ProductStore {

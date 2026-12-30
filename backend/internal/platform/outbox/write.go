@@ -25,3 +25,15 @@ func Write(ctx context.Context, tx pgx.Tx, topic string, event any) error {
 
 	return nil
 }
+
+// Finish marks an event as handled in the transaction that makes its changes, so
+// that a repeated delivery cannot make them again. It reports false when that
+// was done before, and the handler must then change nothing.
+func Finish(ctx context.Context, tx pgx.Tx, event Event) (bool, error) {
+	n, err := db.New(tx).FinishOutboxEvent(ctx, event.ID)
+	if err != nil {
+		return false, fmt.Errorf("finish outbox event %d: %w", event.ID, err)
+	}
+
+	return n > 0, nil
+}

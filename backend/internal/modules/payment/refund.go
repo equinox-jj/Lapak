@@ -11,9 +11,9 @@ import (
 // newRefundHandler sends refunds to the provider. A repeat is safe, because the
 // provider refunds each ID once.
 func newRefundHandler(repo *Repository, provider Provider) outbox.Handler {
-	return outbox.Handler{Topic: topicRefund, Handle: func(ctx context.Context, payload []byte) error {
+	return outbox.Handler{Topic: topicRefund, Handle: func(ctx context.Context, e outbox.Event) error {
 		var event refundRequested
-		if err := json.Unmarshal(payload, &event); err != nil {
+		if err := json.Unmarshal(e.Payload, &event); err != nil {
 			return fmt.Errorf("decode refund request: %w", err)
 		}
 

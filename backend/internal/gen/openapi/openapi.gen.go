@@ -72,6 +72,45 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for NotificationChannel.
+const (
+	Email NotificationChannel = "email"
+	InApp NotificationChannel = "in_app"
+)
+
+// Valid indicates whether the value is a known member of the NotificationChannel enum.
+func (e NotificationChannel) Valid() bool {
+	switch e {
+	case Email:
+		return true
+	case InApp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationType.
+const (
+	LowStock    NotificationType = "low_stock"
+	OrderUpdate NotificationType = "order_update"
+	StoreOrder  NotificationType = "store_order"
+)
+
+// Valid indicates whether the value is a known member of the NotificationType enum.
+func (e NotificationType) Valid() bool {
+	switch e {
+	case LowStock:
+		return true
+	case OrderUpdate:
+		return true
+	case StoreOrder:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrderActor.
 const (
 	OrderActorBuyer  OrderActor = "buyer"
@@ -763,6 +802,60 @@ type Money struct {
 	// Currency Example: IDR
 	Currency string `json:"currency"`
 }
+
+// Notification defines model for Notification.
+type Notification struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Data UUIDs of what it is about, to open the right screen
+	Data NotificationData `json:"data"`
+
+	// Id UUID
+	Id     string `json:"id"`
+	IsRead bool   `json:"isRead"`
+
+	// Title Example: Your order ORD-20261227-0001 was shipped.
+	Title string `json:"title"`
+
+	// Type order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store.
+	Type NotificationType `json:"type"`
+}
+
+// NotificationChannel defines model for NotificationChannel.
+type NotificationChannel string
+
+// NotificationData UUIDs of what it is about, to open the right screen
+type NotificationData struct {
+	CheckoutId *string `json:"checkoutId,omitempty"`
+	OrderId    *string `json:"orderId,omitempty"`
+
+	// StoreId Only when it is for the people of a store
+	StoreId   *string `json:"storeId,omitempty"`
+	VariantId *string `json:"variantId,omitempty"`
+}
+
+// NotificationPageResponse defines model for NotificationPageResponse.
+type NotificationPageResponse struct {
+	Data       []Notification `json:"data"`
+	Pagination Pagination     `json:"pagination"`
+}
+
+// NotificationPreference defines model for NotificationPreference.
+type NotificationPreference struct {
+	Channel NotificationChannel `json:"channel"`
+	Enabled bool                `json:"enabled"`
+
+	// Type order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store.
+	Type NotificationType `json:"type"`
+}
+
+// NotificationPreferencesResponse defines model for NotificationPreferencesResponse.
+type NotificationPreferencesResponse struct {
+	Data []NotificationPreference `json:"data"`
+}
+
+// NotificationType order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store.
+type NotificationType string
 
 // Order defines model for Order.
 type Order struct {
@@ -1593,6 +1686,16 @@ type PayCheckoutParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListNotificationsParams defines parameters for ListNotifications.
+type ListNotificationsParams struct {
+	// Unread Only those that were not read
+	Unread *bool `form:"unread,omitempty" json:"unread,omitempty"`
+	Limit  *int  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListOrdersParams defines parameters for ListOrders.
 type ListOrdersParams struct {
 	Status *OrderStatus `form:"status,omitempty" json:"status,omitempty"`
@@ -1600,6 +1703,12 @@ type ListOrdersParams struct {
 
 	// Cursor nextCursor of the previous page
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// StreamOrderEventsParams defines parameters for StreamOrderEvents.
+type StreamOrderEventsParams struct {
+	// LastEventID The ID of the last event that arrived. Browsers send it when they connect again.
+	LastEventID *string `json:"Last-Event-ID,omitempty"`
 }
 
 // ListProductsParams defines parameters for ListProducts.
@@ -1721,6 +1830,9 @@ type CreateAddressJSONRequestBody = CreateAddressRequest
 
 // UpdateAddressJSONRequestBody defines body for UpdateAddress for application/json ContentType.
 type UpdateAddressJSONRequestBody = UpdateAddressRequest
+
+// SetNotificationPreferenceJSONRequestBody defines body for SetNotificationPreference for application/json ContentType.
+type SetNotificationPreferenceJSONRequestBody = NotificationPreference
 
 // CancelOrderJSONRequestBody defines body for CancelOrder for application/json ContentType.
 type CancelOrderJSONRequestBody = CancelOrderRequest
@@ -1886,12 +1998,24 @@ type ServerInterface interface {
 	// UpdateAddress Change an address. Fields that are left out stay the same.
 	// (PATCH /v1/me/addresses/{id})
 	UpdateAddress(c *gin.Context, id string)
+	// ListNotificationPreferences Every type of notification on every channel. All are on until the user turns them off.
+	// (GET /v1/me/notification-preferences)
+	ListNotificationPreferences(c *gin.Context)
+	// SetNotificationPreference Turn one type on or off on one channel
+	// (PUT /v1/me/notification-preferences)
+	SetNotificationPreference(c *gin.Context)
 	// ListSessions Devices where the user is signed in, newest first
 	// (GET /v1/me/sessions)
 	ListSessions(c *gin.Context)
 	// RevokeSession Sign out one device
 	// (DELETE /v1/me/sessions/{id})
 	RevokeSession(c *gin.Context, id string)
+	// ListNotifications The user's notifications, newest first
+	// (GET /v1/notifications)
+	ListNotifications(c *gin.Context, params ListNotificationsParams)
+	// ReadNotification Mark a notification as read
+	// (POST /v1/notifications/{id}/read)
+	ReadNotification(c *gin.Context, id string)
 	// ListOrders The user's orders, newest first
 	// (GET /v1/orders)
 	ListOrders(c *gin.Context, params ListOrdersParams)
@@ -1904,6 +2028,9 @@ type ServerInterface interface {
 	// ConfirmDelivery The buyer has the goods
 	// (POST /v1/orders/{id}/confirm-delivery)
 	ConfirmDelivery(c *gin.Context, id string)
+	// StreamOrderEvents Follow the status of an order as it changes
+	// (GET /v1/orders/{id}/events)
+	StreamOrderEvents(c *gin.Context, id string, params StreamOrderEventsParams)
 	// ListProducts Search active products of approved stores
 	// (GET /v1/products)
 	ListProducts(c *gin.Context, params ListProductsParams)
@@ -2990,6 +3117,32 @@ func (siw *ServerInterfaceWrapper) UpdateAddress(c *gin.Context) {
 	siw.Handler.UpdateAddress(c, id)
 }
 
+// ListNotificationPreferences operation middleware
+func (siw *ServerInterfaceWrapper) ListNotificationPreferences(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListNotificationPreferences(c)
+}
+
+// SetNotificationPreference operation middleware
+func (siw *ServerInterfaceWrapper) SetNotificationPreference(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SetNotificationPreference(c)
+}
+
 // ListSessions operation middleware
 func (siw *ServerInterfaceWrapper) ListSessions(c *gin.Context) {
 
@@ -3026,6 +3179,74 @@ func (siw *ServerInterfaceWrapper) RevokeSession(c *gin.Context) {
 	}
 
 	siw.Handler.RevokeSession(c, id)
+}
+
+// ListNotifications operation middleware
+func (siw *ServerInterfaceWrapper) ListNotifications(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListNotificationsParams
+
+	// ------------- Optional query parameter "unread" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "unread", c.Request.URL.Query(), &params.Unread, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter unread: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListNotifications(c, params)
+}
+
+// ReadNotification operation middleware
+func (siw *ServerInterfaceWrapper) ReadNotification(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ReadNotification(c, id)
 }
 
 // ListOrders operation middleware
@@ -3144,6 +3365,55 @@ func (siw *ServerInterfaceWrapper) ConfirmDelivery(c *gin.Context) {
 	}
 
 	siw.Handler.ConfirmDelivery(c, id)
+}
+
+// StreamOrderEvents operation middleware
+func (siw *ServerInterfaceWrapper) StreamOrderEvents(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StreamOrderEventsParams
+
+	headers := c.Request.Header
+
+	// ------------- Optional header parameter "Last-Event-ID" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Last-Event-ID")]; found {
+		var LastEventID string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandler(c, fmt.Errorf("Expected one value for Last-Event-ID, got %d", n), http.StatusBadRequest)
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Last-Event-ID", valueList[0], &LastEventID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter Last-Event-ID: %w", err), http.StatusBadRequest)
+			return
+		}
+
+		params.LastEventID = &LastEventID
+
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.StreamOrderEvents(c, id, params)
 }
 
 // ListProducts operation middleware
@@ -3984,8 +4254,13 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/webhooks/payments/:provider", wrapper.ReceivePaymentWebhook)
 	router.GET(options.BaseURL+"/v1/orders", wrapper.ListOrders)
 	router.GET(options.BaseURL+"/v1/orders/:id", wrapper.GetOrder)
+	router.GET(options.BaseURL+"/v1/orders/:id/events", wrapper.StreamOrderEvents)
 	router.POST(options.BaseURL+"/v1/orders/:id/cancel", wrapper.CancelOrder)
 	router.POST(options.BaseURL+"/v1/orders/:id/confirm-delivery", wrapper.ConfirmDelivery)
+	router.GET(options.BaseURL+"/v1/notifications", wrapper.ListNotifications)
+	router.POST(options.BaseURL+"/v1/notifications/:id/read", wrapper.ReadNotification)
+	router.GET(options.BaseURL+"/v1/me/notification-preferences", wrapper.ListNotificationPreferences)
+	router.PUT(options.BaseURL+"/v1/me/notification-preferences", wrapper.SetNotificationPreference)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/products", wrapper.ListProducts)
 	router.GET(options.BaseURL+"/v1/products/suggest", wrapper.SuggestProducts)
