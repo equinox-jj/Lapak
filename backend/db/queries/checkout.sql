@@ -45,7 +45,7 @@ WHERE o.checkout_id = @checkout_id
 ORDER BY s.name, s.id;
 
 -- name: LockCheckout :one
-SELECT status, total, (expires_at <= now())::bool AS is_late FROM checkouts
+SELECT status, total, expires_at, (expires_at <= now())::bool AS is_late FROM checkouts
 WHERE id = @id AND user_id = @user_id
 FOR UPDATE;
 

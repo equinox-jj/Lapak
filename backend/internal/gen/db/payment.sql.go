@@ -85,7 +85,8 @@ func (q *Queries) GetPayment(ctx context.Context, arg GetPaymentParams) (GetPaym
 }
 
 const getRefund = `-- name: GetRefund :one
-SELECT r.id, r.status, r.amount, p.provider, COALESCE(p.provider_ref, '')::text AS provider_ref
+SELECT r.id, r.status, r.amount, p.provider, COALESCE(p.provider_ref, '')::text AS provider_ref,
+       COALESCE(p.method, '')::text AS method
 FROM refunds r JOIN payments p ON p.id = r.payment_id
 WHERE r.id = $1
 `
@@ -96,6 +97,7 @@ type GetRefundRow struct {
 	Amount      int64
 	Provider    string
 	ProviderRef string
+	Method      string
 }
 
 func (q *Queries) GetRefund(ctx context.Context, id uuid.UUID) (GetRefundRow, error) {
@@ -107,6 +109,7 @@ func (q *Queries) GetRefund(ctx context.Context, id uuid.UUID) (GetRefundRow, er
 		&i.Amount,
 		&i.Provider,
 		&i.ProviderRef,
+		&i.Method,
 	)
 	return i, err
 }

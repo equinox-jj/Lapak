@@ -69,6 +69,8 @@ type (
 		Status string
 		Total  int64 // rupiah
 		IsLate bool  // the payment time ran out, maybe before the worker saw it
+
+		ExpiresAt time.Time
 	}
 
 	// Input is what the client chooses. Prices and totals are never taken from

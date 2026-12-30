@@ -156,7 +156,7 @@ func (r *Repository) Refund(ctx context.Context, id uuid.UUID) (storedRefund, er
 	}
 
 	return storedRefund{
-		Refund:   Refund{ID: row.ID, Ref: row.ProviderRef, Amount: row.Amount},
+		Refund:   Refund{ID: row.ID, Ref: row.ProviderRef, Method: row.Method, Amount: row.Amount},
 		Provider: row.Provider,
 		IsSent:   row.Status == statusSucceeded,
 	}, nil

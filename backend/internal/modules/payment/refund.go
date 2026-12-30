@@ -3,7 +3,9 @@ package payment
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/equinox-jj/Lapak/backend/internal/platform/outbox"
 )
@@ -26,7 +28,13 @@ func newRefundHandler(repo *Repository, provider Provider) outbox.Handler {
 			return fmt.Errorf("refund %s belongs to provider %s", refund.ID, refund.Provider)
 		}
 
-		if err := provider.Refund(ctx, refund.Refund); err != nil {
+		err = provider.Refund(ctx, refund.Refund)
+		if errors.Is(err, ErrRefundByHand) { // stays pending until someone did it
+			slog.ErrorContext(ctx, "refund must be transferred by hand",
+				"refundId", refund.ID, "provider", refund.Provider, "ref", refund.Ref, "amount", refund.Amount)
+			return nil
+		}
+		if err != nil {
 			return fmt.Errorf("refund %s: %w", refund.ID, err)
 		}
 

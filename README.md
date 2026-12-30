@@ -32,6 +32,20 @@ port in `docker-compose.yml` bound to `0.0.0.0`. For images, do the same with th
 `STORAGE_PUBLIC_URL=http://<address>:9102` in `.env`. For payments, do it with the `payments` port 9300 and
 `PAYMENT_PUBLIC_URL`.
 
+## Pay with Midtrans
+
+Payments use a built-in simulator until `MIDTRANS_SERVER_KEY` and `MIDTRANS_SIGNATURE_KEY` are set in `.env`. Take
+both from **Settings > Access Keys** in the sandbox dashboard of Midtrans, then run `make up`.
+
+- **Webhooks:** Midtrans must reach the API, so locally you need an HTTPS tunnel to port 8090. Set
+  `https://<address>/v1/webhooks/payments/midtrans` as the notification URL in the dashboard. Without it, no payment
+  is ever confirmed.
+- **E-wallet** means GoPay. The documentation of Midtrans is unclear on whether ShopeePay can refund only one order of
+  a checkout with several stores.
+- **Bank transfers** cannot be refunded through Midtrans. The refund stays pending and the worker logs `refund must be
+  transferred by hand`. After the transfer, set the status of that row in `refunds` to `succeeded`.
+- **Switching:** payments started with one provider are only confirmed and refunded while that provider is active.
+
 ## Connect an AI assistant
 
 Assistants connect over MCP with a token from `POST /v1/me/agent-tokens`. They can search, fill the cart and draft a

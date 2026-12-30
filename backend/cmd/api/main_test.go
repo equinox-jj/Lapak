@@ -20,6 +20,7 @@ func TestMain(m *testing.M) {
 	_ = os.Setenv("WEB_URL", "http://web.test")
 	_ = os.Setenv("PAYMENT_SECRET", paymentSecret)
 	_ = os.Setenv("PAYMENT_URL", "http://127.0.0.1:1") // nothing answers
+	_ = os.Unsetenv("MIDTRANS_SERVER_KEY")
 	_ = os.Unsetenv("GOOGLE_CLIENT_ID")
 	_ = os.Unsetenv("ADMIN_EMAIL")
 	_ = os.Unsetenv("DEMO_SELLER_EMAIL")
