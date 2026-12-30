@@ -34,6 +34,7 @@ func TestFields(t *testing.T) {
 		"multiline":            {multiline("a\r\n\tb"), ""},
 		"multiline too long":   {multiline("abcdef"), "TOO_LONG"},
 		"multiline with NUL":   {multiline("a\x00"), "INVALID_FORMAT"},
+		"required multiline":   {func(f *Fields) { f.MultilineText("x", "", 5) }, "REQUIRED"},
 		"email":                {email("budi@example.com"), ""},
 		"email empty":          {email(""), "REQUIRED"},
 		"email without domain": {email("budi"), "INVALID_FORMAT"},

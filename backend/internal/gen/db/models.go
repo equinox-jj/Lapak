@@ -227,6 +227,7 @@ type Product struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	MinPrice    *int64
+	BlockReason *string
 }
 
 type ProductImage struct {

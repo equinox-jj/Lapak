@@ -85,6 +85,8 @@ var (
 		"PUT /v1/stores/:storeId/products/:id/images":    "product:write",
 		"POST /v1/stores/:storeId/uploads":               "product:write",
 		"PATCH /v1/stores/:storeId/variants/:id":         "product:write",
+		"POST /v1/admin/products/:id/block":              "product:moderate",
+		"POST /v1/admin/products/:id/unblock":            "product:moderate",
 		"POST /v1/admin/categories":                      "category:manage",
 		"PATCH /v1/admin/categories/:id":                 "category:manage",
 		"DELETE /v1/admin/categories/:id":                "category:manage",
