@@ -35,14 +35,14 @@ func newExpiryJob(c *Canceller) schedule.Job {
 // nothing when that was done before.
 func (c *Canceller) Cancel(ctx context.Context, userID, id uuid.UUID) error {
 	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
-		status, err := c.repo.Lock(ctx, tx, userID, id)
+		locked, err := c.repo.Lock(ctx, tx, userID, id)
 		if err != nil {
 			return err
 		}
 
-		switch status {
+		switch locked.Status {
 		case statusPending:
-			return c.end(ctx, tx, id, statusCancelled, &userID, "The buyer cancelled before paying.")
+			return c.end(ctx, tx, id, cancelled, &userID)
 		case statusCancelled:
 			return nil
 		default:
@@ -55,9 +55,9 @@ func (c *Canceller) Cancel(ctx context.Context, userID, id uuid.UUID) error {
 // its own transaction, so one that fails does not stop the others.
 func (c *Canceller) ExpireDue(ctx context.Context) error {
 	var (
-		failed  = []uuid.UUID{}
-		errs    []error
-		expired int
+		failed = []uuid.UUID{}
+		errs   []error
+		count  int
 	)
 
 	for {
@@ -76,11 +76,11 @@ func (c *Canceller) ExpireDue(ctx context.Context) error {
 			break
 		}
 
-		expired++
+		count++
 	}
 
-	if expired > 0 {
-		slog.InfoContext(ctx, "expired unpaid checkouts", "count", expired)
+	if count > 0 {
+		slog.InfoContext(ctx, "expired unpaid checkouts", "count", count)
 	}
 
 	return errors.Join(errs...)
@@ -97,26 +97,18 @@ func (c *Canceller) expireNext(ctx context.Context, skip []uuid.UUID) (uuid.UUID
 		}
 
 		id = found
-		if err := c.end(ctx, tx, id, statusExpired, nil, "The payment time ran out."); err != nil {
+		if err := c.end(ctx, tx, id, expired, nil); err != nil {
 			return fmt.Errorf("expire checkout %s: %w", id, err)
 		}
 
-		return outbox.Write(ctx, tx, TopicExpired, Expired{CheckoutID: id, UserID: userID})
+		return outbox.Write(ctx, tx, TopicExpired, Event{CheckoutID: id, UserID: userID})
 	})
 	return id, err
 }
 
 // end releases the stock of a locked, pending checkout and cancels its orders.
-// changedBy is nil when the system does it.
-func (c *Canceller) end(
-	ctx context.Context,
-	tx pgx.Tx,
-	id uuid.UUID,
-	status string,
-	changedBy *uuid.UUID,
-	note string,
-) error {
-	items, err := c.repo.End(ctx, tx, id, status, changedBy, note)
+func (c *Canceller) end(ctx context.Context, tx pgx.Tx, id uuid.UUID, to ending, changedBy *uuid.UUID) error {
+	items, err := c.repo.End(ctx, tx, id, to, changedBy)
 	if err != nil {
 		return err
 	}

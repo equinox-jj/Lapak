@@ -105,6 +105,54 @@ func (e OrderStatus) Valid() bool {
 	}
 }
 
+// Defines values for PaymentMethod.
+const (
+	BankTransfer PaymentMethod = "bank_transfer"
+	Ewallet      PaymentMethod = "ewallet"
+	Qris         PaymentMethod = "qris"
+)
+
+// Valid indicates whether the value is a known member of the PaymentMethod enum.
+func (e PaymentMethod) Valid() bool {
+	switch e {
+	case BankTransfer:
+		return true
+	case Ewallet:
+		return true
+	case Qris:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PaymentStatus.
+const (
+	PaymentStatusExpired   PaymentStatus = "expired"
+	PaymentStatusFailed    PaymentStatus = "failed"
+	PaymentStatusPending   PaymentStatus = "pending"
+	PaymentStatusRefunded  PaymentStatus = "refunded"
+	PaymentStatusSucceeded PaymentStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the PaymentStatus enum.
+func (e PaymentStatus) Valid() bool {
+	switch e {
+	case PaymentStatusExpired:
+		return true
+	case PaymentStatusFailed:
+		return true
+	case PaymentStatusPending:
+		return true
+	case PaymentStatusRefunded:
+		return true
+	case PaymentStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProductSort.
 const (
 	Newest    ProductSort = "newest"
@@ -680,6 +728,34 @@ type Pagination struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
+// PayCheckoutRequest defines model for PayCheckoutRequest.
+type PayCheckoutRequest struct {
+	Method PaymentMethod `json:"method"`
+}
+
+// Payment defines model for Payment.
+type Payment struct {
+	// PaymentId UUID
+	PaymentId string `json:"paymentId"`
+
+	// PaymentUrl The page of the provider
+	PaymentUrl string `json:"paymentUrl"`
+
+	// Status refunded means that the money came too late or twice and goes back
+	Status PaymentStatus `json:"status"`
+}
+
+// PaymentMethod defines model for PaymentMethod.
+type PaymentMethod string
+
+// PaymentResponse defines model for PaymentResponse.
+type PaymentResponse struct {
+	Data Payment `json:"data"`
+}
+
+// PaymentStatus refunded means that the money came too late or twice and goes back
+type PaymentStatus string
+
 // Permission defines model for Permission.
 type Permission struct {
 	// Code Example: product:write
@@ -1245,6 +1321,13 @@ type VerifyEmailRequest struct {
 	Token string `json:"token"`
 }
 
+// WebhookResponse defines model for WebhookResponse.
+type WebhookResponse struct {
+	Data struct {
+		Received bool `json:"received"`
+	} `json:"data"`
+}
+
 // GuestToken defines model for GuestToken.
 type GuestToken = string
 
@@ -1317,6 +1400,12 @@ type CreateCheckoutParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// PayCheckoutParams defines parameters for PayCheckout.
+type PayCheckoutParams struct {
+	// IdempotencyKey A UUID that the client makes for each attempt and sends again when it retries. For 24 hours, the same key and body give the first response again. The same key with another request fails with IDEMPOTENCY_MISMATCH. A request that failed can be corrected and sent with the same key.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ListProductsParams defines parameters for ListProducts.
 type ListProductsParams struct {
 	// Q Words in the name or description
@@ -1361,6 +1450,9 @@ type ListStoreProductsParams struct {
 	// Cursor nextCursor of the previous page
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// ReceivePaymentWebhookJSONBody defines body for ReceivePaymentWebhook for application/json ContentType.
+type ReceivePaymentWebhookJSONBody = map[string]any
 
 // CreateCategoryJSONRequestBody defines body for CreateCategory for application/json ContentType.
 type CreateCategoryJSONRequestBody = CreateCategoryRequest
@@ -1413,6 +1505,9 @@ type CreateCheckoutJSONRequestBody = CheckoutRequest
 // PreviewCheckoutJSONRequestBody defines body for PreviewCheckout for application/json ContentType.
 type PreviewCheckoutJSONRequestBody = CheckoutRequest
 
+// PayCheckoutJSONRequestBody defines body for PayCheckout for application/json ContentType.
+type PayCheckoutJSONRequestBody = PayCheckoutRequest
+
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
 
@@ -1448,6 +1543,9 @@ type CreateUploadJSONRequestBody = CreateUploadRequest
 
 // UpdateVariantJSONRequestBody defines body for UpdateVariant for application/json ContentType.
 type UpdateVariantJSONRequestBody = UpdateVariantRequest
+
+// ReceivePaymentWebhookJSONRequestBody defines body for ReceivePaymentWebhook for application/json ContentType.
+type ReceivePaymentWebhookJSONRequestBody = ReceivePaymentWebhookJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1556,6 +1654,9 @@ type ServerInterface interface {
 	// CancelCheckout Cancel an unpaid checkout with all its orders
 	// (POST /v1/checkouts/{id}/cancel)
 	CancelCheckout(c *gin.Context, id string)
+	// PayCheckout Start paying for a checkout
+	// (POST /v1/checkouts/{id}/pay)
+	PayCheckout(c *gin.Context, id string, params PayCheckoutParams)
 	// GetMe The signed-in user, with their roles and permissions
 	// (GET /v1/me)
 	GetMe(c *gin.Context)
@@ -1634,6 +1735,9 @@ type ServerInterface interface {
 	// UpdateVariant Change a variant. Fields that are left out stay the same.
 	// (PATCH /v1/stores/{storeId}/variants/{id})
 	UpdateVariant(c *gin.Context, storeId string, id string)
+	// ReceivePaymentWebhook A payment provider reports a result
+	// (POST /v1/webhooks/payments/{provider})
+	ReceivePaymentWebhook(c *gin.Context, provider string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -2497,6 +2601,58 @@ func (siw *ServerInterfaceWrapper) CancelCheckout(c *gin.Context) {
 	siw.Handler.CancelCheckout(c, id)
 }
 
+// PayCheckout operation middleware
+func (siw *ServerInterfaceWrapper) PayCheckout(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PayCheckoutParams
+
+	headers := c.Request.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandler(c, fmt.Errorf("Expected one value for Idempotency-Key, got %d", n), http.StatusBadRequest)
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter Idempotency-Key: %w", err), http.StatusBadRequest)
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		siw.ErrorHandler(c, fmt.Errorf("Header parameter Idempotency-Key is required, but not found"), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PayCheckout(c, id, params)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(c *gin.Context) {
 
@@ -3222,6 +3378,31 @@ func (siw *ServerInterfaceWrapper) UpdateVariant(c *gin.Context) {
 	siw.Handler.UpdateVariant(c, storeId, id)
 }
 
+// ReceivePaymentWebhook operation middleware
+func (siw *ServerInterfaceWrapper) ReceivePaymentWebhook(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", c.Param("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter provider: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ReceivePaymentWebhook(c, provider)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -3288,6 +3469,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/checkouts", wrapper.CreateCheckout)
 	router.GET(options.BaseURL+"/v1/checkouts/:id", wrapper.GetCheckout)
 	router.POST(options.BaseURL+"/v1/checkouts/:id/cancel", wrapper.CancelCheckout)
+	router.POST(options.BaseURL+"/v1/checkouts/:id/pay", wrapper.PayCheckout)
+	router.POST(options.BaseURL+"/v1/webhooks/payments/:provider", wrapper.ReceivePaymentWebhook)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/products", wrapper.ListProducts)
 	router.GET(options.BaseURL+"/v1/products/suggest", wrapper.SuggestProducts)

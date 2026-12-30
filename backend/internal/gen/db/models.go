@@ -198,6 +198,7 @@ type Payment struct {
 	Status      string
 	PaidAt      *time.Time
 	CreatedAt   time.Time
+	PaymentUrl  *string
 }
 
 type PaymentWebhookEvent struct {
@@ -207,6 +208,7 @@ type PaymentWebhookEvent struct {
 	Payload     []byte
 	ProcessedAt *time.Time
 	ReceivedAt  time.Time
+	Problem     *string
 }
 
 type Permission struct {

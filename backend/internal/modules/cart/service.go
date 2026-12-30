@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
@@ -81,6 +82,17 @@ func (s *Service) RemoveItem(ctx context.Context, owner Owner, variantID uuid.UU
 	}
 
 	return s.repo.Cart(ctx, owner)
+}
+
+// RemoveBought is for other modules, in their transaction. It subtracts the units
+// from the user's cart, so what the user added after ordering stays.
+func (s *Service) RemoveBought(ctx context.Context, tx pgx.Tx, userID uuid.UUID, items []inventory.Item) error {
+	cartID, err := s.repo.Lock(ctx, tx, Owner{userID: &userID})
+	if err != nil {
+		return err
+	}
+
+	return s.repo.RemoveBought(ctx, tx, cartID, items)
 }
 
 // Merge moves a guest's cart into the user's. Quantities are added, up to the

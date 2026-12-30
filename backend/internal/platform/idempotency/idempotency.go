@@ -57,6 +57,20 @@ func newCleanupJob(pool *pgxpool.Pool) schedule.Job {
 
 func New(pool *pgxpool.Pool) *Runner { return &Runner{pool: pool} }
 
+// ParseKey checks an Idempotency-Key header.
+func ParseKey(key string) (uuid.UUID, error) {
+	id, err := uuid.Parse(key)
+	if err != nil {
+		return uuid.Nil, apperr.Validation(apperr.Field{
+			Name:    "Idempotency-Key",
+			Code:    "INVALID_FORMAT",
+			Message: "Must be a UUID.",
+		})
+	}
+
+	return id, nil
+}
+
 // Run calls do once per key, and returns its response again for 24 hours. The
 // key and the changes of do share a transaction, so both are saved or neither. A
 // request that fails is not saved: the client can correct it and use the key
@@ -69,13 +83,9 @@ func (r *Runner) Run(
 	req Request,
 	do func(ctx context.Context, tx pgx.Tx) (status int, body any, err error),
 ) (Response, error) {
-	key, err := uuid.Parse(req.Key)
+	key, err := ParseKey(req.Key)
 	if err != nil {
-		return Response{}, apperr.Validation(apperr.Field{
-			Name:    "Idempotency-Key",
-			Code:    "INVALID_FORMAT",
-			Message: "Must be a UUID.",
-		})
+		return Response{}, err
 	}
 
 	hash, err := req.hash()

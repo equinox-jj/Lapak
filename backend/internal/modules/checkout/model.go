@@ -19,21 +19,51 @@ var (
 	ErrVoucherInvalid   = apperr.New("VOUCHER_INVALID", "This voucher does not exist.")
 )
 
-// Values of checkouts.status that this module sets.
+// Values of checkouts.status that this module compares.
 const (
 	statusPending   = "pending"
-	statusExpired   = "expired"
 	statusCancelled = "cancelled"
 )
 
-// TopicExpired is written when a checkout was not paid in time.
-const TopicExpired = "checkout.expired"
+const (
+	// TopicExpired is written when a checkout was not paid in time.
+	TopicExpired = "checkout.expired"
+
+	// TopicPaid is written when a checkout was paid.
+	TopicPaid = "checkout.paid"
+)
+
+// The ways in which a pending checkout ends.
+var (
+	paid = ending{
+		checkout: "paid", orders: "paid", reservations: "consumed", note: "The payment arrived.",
+	}
+	expired = ending{
+		checkout: "expired", orders: "cancelled", reservations: "released", note: "The payment time ran out.",
+	}
+	cancelled = ending{
+		checkout:     statusCancelled,
+		orders:       "cancelled",
+		reservations: "released",
+		note:         "The buyer cancelled before paying.",
+	}
+)
 
 type (
-	// Expired is the payload of TopicExpired.
-	Expired struct {
+	// Event is the payload of TopicExpired and TopicPaid.
+	Event struct {
 		CheckoutID uuid.UUID `json:"checkoutId"`
 		UserID     uuid.UUID `json:"userId"`
+	}
+
+	// ending has the last status of the checkout and what belongs to it.
+	ending struct{ checkout, orders, reservations, note string }
+
+	// Locked is a checkout that no other transaction can change.
+	Locked struct {
+		Status string
+		Total  int64 // rupiah
+		IsLate bool  // the payment time ran out, maybe before the worker saw it
 	}
 
 	// Input is what the client chooses. Prices and totals are never taken from
@@ -84,6 +114,9 @@ type (
 		Total           int64
 	}
 )
+
+// IsPending reports whether a payment can still make it paid.
+func (l Locked) IsPending() bool { return l.Status == statusPending }
 
 func (s StoreQuote) Total() int64 { return s.Subtotal() + s.Shipping.Fee }
 
