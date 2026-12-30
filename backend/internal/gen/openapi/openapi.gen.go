@@ -363,6 +363,24 @@ func (e StoreStatus) Valid() bool {
 	}
 }
 
+// Defines values for UserStatus.
+const (
+	UserStatusActive    UserStatus = "active"
+	UserStatusSuspended UserStatus = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the UserStatus enum.
+func (e UserStatus) Valid() bool {
+	switch e {
+	case UserStatusActive:
+		return true
+	case UserStatusSuspended:
+		return true
+	default:
+		return false
+	}
+}
+
 // Address defines model for Address.
 type Address struct {
 	City string `json:"city"`
@@ -411,6 +429,29 @@ type AdminProduct struct {
 type AdminProductPageResponse struct {
 	Data       []AdminProduct `json:"data"`
 	Pagination Pagination     `json:"pagination"`
+}
+
+// AdminUser defines model for AdminUser.
+type AdminUser struct {
+	CreatedAt     time.Time `json:"createdAt"`
+	Email         string    `json:"email"`
+	EmailVerified bool      `json:"emailVerified"`
+	FullName      string    `json:"fullName"`
+
+	// Id UUID
+	Id     string     `json:"id"`
+	Status UserStatus `json:"status"`
+}
+
+// AdminUserPageResponse defines model for AdminUserPageResponse.
+type AdminUserPageResponse struct {
+	Data       []AdminUser `json:"data"`
+	Pagination Pagination  `json:"pagination"`
+}
+
+// AdminUserResponse defines model for AdminUserResponse.
+type AdminUserResponse struct {
+	Data AdminUser `json:"data"`
 }
 
 // AssignRoleRequest defines model for AssignRoleRequest.
@@ -1684,6 +1725,11 @@ type UpdateStoreRequest struct {
 	Name    *string `json:"name,omitempty"`
 }
 
+// UpdateUserRequest defines model for UpdateUserRequest.
+type UpdateUserRequest struct {
+	Status UserStatus `json:"status"`
+}
+
 // UpdateVariantRequest defines model for UpdateVariantRequest.
 type UpdateVariantRequest struct {
 	IsActive          *bool  `json:"isActive,omitempty"`
@@ -1731,6 +1777,9 @@ type UserRole struct {
 	// StoreId The only store the permissions apply to. Omitted for platform roles.
 	StoreId *string `json:"storeId,omitempty"`
 }
+
+// UserStatus defines model for UserStatus.
+type UserStatus string
 
 // VerifyEmailRequest defines model for VerifyEmailRequest.
 type VerifyEmailRequest struct {
@@ -1830,6 +1879,16 @@ type ListStoresParams struct {
 	Limit  *int         `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListUsersParams defines parameters for ListUsers.
+type ListUsersParams struct {
+	// Q Part of the name or email
+	Q     *string `form:"q,omitempty" json:"q,omitempty"`
+	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page, with the same q
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
@@ -1988,6 +2047,9 @@ type UpdateRoleJSONRequestBody = UpdateRoleRequest
 // ReviewStoreJSONRequestBody defines body for ReviewStore for application/json ContentType.
 type ReviewStoreJSONRequestBody = ReviewStoreRequest
 
+// UpdateUserJSONRequestBody defines body for UpdateUser for application/json ContentType.
+type UpdateUserJSONRequestBody = UpdateUserRequest
+
 // AssignRoleJSONRequestBody defines body for AssignRole for application/json ContentType.
 type AssignRoleJSONRequestBody = AssignRoleRequest
 
@@ -2143,6 +2205,12 @@ type ServerInterface interface {
 	// ReviewStore Approve, reject, suspend or reinstate a store
 	// (POST /v1/admin/stores/{id}/{action})
 	ReviewStore(c *gin.Context, id string, action StoreReviewAction)
+	// ListUsers Users, newest first. Deleted ones are left out.
+	// (GET /v1/admin/users)
+	ListUsers(c *gin.Context, params ListUsersParams)
+	// UpdateUser Suspend or reinstate a user
+	// (PATCH /v1/admin/users/{id})
+	UpdateUser(c *gin.Context, id string)
 	// ListUserRoles The roles a user has, platform roles first
 	// (GET /v1/admin/users/{id}/roles)
 	ListUserRoles(c *gin.Context, id string)
@@ -2158,6 +2226,9 @@ type ServerInterface interface {
 	// CreateVoucher Add a voucher for items of every store
 	// (POST /v1/admin/vouchers)
 	CreateVoucher(c *gin.Context)
+	// EndVoucher End a voucher now. Checkouts that used it keep their discount.
+	// (POST /v1/admin/vouchers/{id}/end)
+	EndVoucher(c *gin.Context, id string)
 	// ForgotPassword Email a password reset link. The response is the same whether or not the account exists.
 	// (POST /v1/auth/forgot-password)
 	ForgotPassword(c *gin.Context)
@@ -2344,6 +2415,9 @@ type ServerInterface interface {
 	// CreateStoreVoucher Add a voucher for items of this store
 	// (POST /v1/stores/{storeId}/vouchers)
 	CreateStoreVoucher(c *gin.Context, storeId string)
+	// EndStoreVoucher End a voucher now. Checkouts that used it keep their discount.
+	// (POST /v1/stores/{storeId}/vouchers/{id}/end)
+	EndStoreVoucher(c *gin.Context, storeId string, id string)
 	// ReceivePaymentWebhook A payment provider reports a result
 	// (POST /v1/webhooks/payments/{provider})
 	ReceivePaymentWebhook(c *gin.Context, provider string)
@@ -2838,6 +2912,74 @@ func (siw *ServerInterfaceWrapper) ReviewStore(c *gin.Context) {
 	siw.Handler.ReviewStore(c, id, action)
 }
 
+// ListUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListUsers(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUsersParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", c.Request.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter q: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListUsers(c, params)
+}
+
+// UpdateUser operation middleware
+func (siw *ServerInterfaceWrapper) UpdateUser(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateUser(c, id)
+}
+
 // ListUserRoles operation middleware
 func (siw *ServerInterfaceWrapper) ListUserRoles(c *gin.Context) {
 
@@ -2968,6 +3110,31 @@ func (siw *ServerInterfaceWrapper) CreateVoucher(c *gin.Context) {
 	}
 
 	siw.Handler.CreateVoucher(c)
+}
+
+// EndVoucher operation middleware
+func (siw *ServerInterfaceWrapper) EndVoucher(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.EndVoucher(c, id)
 }
 
 // ForgotPassword operation middleware
@@ -4708,6 +4875,40 @@ func (siw *ServerInterfaceWrapper) CreateStoreVoucher(c *gin.Context) {
 	siw.Handler.CreateStoreVoucher(c, storeId)
 }
 
+// EndStoreVoucher operation middleware
+func (siw *ServerInterfaceWrapper) EndStoreVoucher(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.EndStoreVoucher(c, storeId, id)
+}
+
 // ReceivePaymentWebhook operation middleware
 func (siw *ServerInterfaceWrapper) ReceivePaymentWebhook(c *gin.Context) {
 
@@ -4798,6 +4999,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/v1/stores/:storeId/reviews/:id/reply", wrapper.ReplyToReview)
 	router.GET(options.BaseURL+"/v1/stores/:storeId/vouchers", wrapper.ListStoreVouchers)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/vouchers", wrapper.CreateStoreVoucher)
+	router.POST(options.BaseURL+"/v1/stores/:storeId/vouchers/:id/end", wrapper.EndStoreVoucher)
 	router.GET(options.BaseURL+"/v1/cart", wrapper.GetCart)
 	router.DELETE(options.BaseURL+"/v1/cart/items/:variantId", wrapper.RemoveCartItem)
 	router.PUT(options.BaseURL+"/v1/cart/items/:variantId", wrapper.SetCartItem)
@@ -4830,6 +5032,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/admin/roles", wrapper.CreateRole)
 	router.DELETE(options.BaseURL+"/v1/admin/roles/:id", wrapper.DeleteRole)
 	router.PUT(options.BaseURL+"/v1/admin/roles/:id", wrapper.UpdateRole)
+	router.GET(options.BaseURL+"/v1/admin/users", wrapper.ListUsers)
+	router.PATCH(options.BaseURL+"/v1/admin/users/:id", wrapper.UpdateUser)
 	router.GET(options.BaseURL+"/v1/admin/users/:id/roles", wrapper.ListUserRoles)
 	router.POST(options.BaseURL+"/v1/admin/users/:id/roles", wrapper.AssignRole)
 	router.DELETE(options.BaseURL+"/v1/admin/users/:id/roles/:assignmentId", wrapper.RemoveRole)
@@ -4840,6 +5044,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/admin/products/:id/unblock", wrapper.UnblockProduct)
 	router.GET(options.BaseURL+"/v1/admin/vouchers", wrapper.ListVouchers)
 	router.POST(options.BaseURL+"/v1/admin/vouchers", wrapper.CreateVoucher)
+	router.POST(options.BaseURL+"/v1/admin/vouchers/:id/end", wrapper.EndVoucher)
 	router.GET(options.BaseURL+"/v1/admin/banners", wrapper.ListBanners)
 	router.POST(options.BaseURL+"/v1/admin/banners", wrapper.CreateBanner)
 	router.DELETE(options.BaseURL+"/v1/admin/banners/:id", wrapper.DeleteBanner)

@@ -11,7 +11,10 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/money"
 )
 
-var ErrCodeTaken = apperr.New("CONFLICT", "Another voucher has this code.")
+var (
+	ErrCodeTaken       = apperr.New("CONFLICT", "Another voucher has this code.")
+	ErrVoucherNotFound = apperr.New("VOUCHER_NOT_FOUND", "This voucher does not exist.")
+)
 
 // invalid is why a buyer cannot use a voucher.
 func invalid(reason string) error { return apperr.New("VOUCHER_INVALID", reason) }

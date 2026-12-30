@@ -107,16 +107,17 @@ func (s *Service) ClearCache(ctx context.Context) { s.cache.clear(ctx) }
 // RemoveRole refuses to leave nobody who can manage roles (BR-ACC-8).
 func (s *Service) RemoveRole(ctx context.Context, actorID, userID, assignmentID uuid.UUID) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := s.repo.LockRoleManagers(ctx, tx); err != nil {
-			return err
-		}
+		var (
+			code    string
+			storeID *uuid.UUID
+		)
 
-		code, storeID, err := s.repo.DeleteAssignment(ctx, tx, userID, assignmentID)
+		err := s.KeepRoleManager(ctx, tx, func() error {
+			var err error
+			code, storeID, err = s.repo.DeleteAssignment(ctx, tx, userID, assignmentID)
+			return err
+		})
 		if err != nil {
-			return err
-		}
-
-		if err := s.checkRoleManagerLeft(ctx, tx); err != nil {
 			return err
 		}
 

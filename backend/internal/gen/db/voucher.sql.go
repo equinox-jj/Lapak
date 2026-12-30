@@ -12,6 +12,35 @@ import (
 	"github.com/google/uuid"
 )
 
+const endVoucher = `-- name: EndVoucher :one
+UPDATE vouchers
+SET starts_at = LEAST(starts_at, now() - interval '1 microsecond'), ends_at = now()
+WHERE id = $1 AND ends_at > now()
+RETURNING id, store_id, code, discount_type, discount_value, max_discount, min_spend, usage_limit, used_count, starts_at, ends_at, per_user_limit
+`
+
+// Returns no row when it is already over. The start moves only when it is still to
+// come, because the end must be after it.
+func (q *Queries) EndVoucher(ctx context.Context, id uuid.UUID) (Voucher, error) {
+	row := q.db.QueryRow(ctx, endVoucher, id)
+	var i Voucher
+	err := row.Scan(
+		&i.ID,
+		&i.StoreID,
+		&i.Code,
+		&i.DiscountType,
+		&i.DiscountValue,
+		&i.MaxDiscount,
+		&i.MinSpend,
+		&i.UsageLimit,
+		&i.UsedCount,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.PerUserLimit,
+	)
+	return i, err
+}
+
 const getVoucherForUse = `-- name: GetVoucherForUse :one
 SELECT v.id, v.store_id, v.code, v.discount_type, v.discount_value, v.max_discount, v.min_spend, v.usage_limit, v.used_count, v.starts_at, v.ends_at, v.per_user_limit, (v.starts_at > now())::bool AS is_early, (v.ends_at <= now())::bool AS is_over,
        (SELECT count(*) FROM voucher_redemptions r WHERE r.voucher_id = v.id AND r.user_id = $1) AS used_by_user
@@ -163,6 +192,38 @@ SELECT id FROM vouchers WHERE code = $1 FOR UPDATE
 func (q *Queries) LockVoucher(ctx context.Context, code string) error {
 	_, err := q.db.Exec(ctx, lockVoucher, code)
 	return err
+}
+
+const lockVoucherOf = `-- name: LockVoucherOf :one
+SELECT id, store_id, code, discount_type, discount_value, max_discount, min_spend, usage_limit, used_count, starts_at, ends_at, per_user_limit FROM vouchers
+WHERE id = $1 AND store_id IS NOT DISTINCT FROM $2
+FOR UPDATE
+`
+
+type LockVoucherOfParams struct {
+	ID      uuid.UUID
+	StoreID *uuid.UUID
+}
+
+// Of this store, or of the platform when it is NULL.
+func (q *Queries) LockVoucherOf(ctx context.Context, arg LockVoucherOfParams) (Voucher, error) {
+	row := q.db.QueryRow(ctx, lockVoucherOf, arg.ID, arg.StoreID)
+	var i Voucher
+	err := row.Scan(
+		&i.ID,
+		&i.StoreID,
+		&i.Code,
+		&i.DiscountType,
+		&i.DiscountValue,
+		&i.MaxDiscount,
+		&i.MinSpend,
+		&i.UsageLimit,
+		&i.UsedCount,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.PerUserLimit,
+	)
+	return i, err
 }
 
 const redeemVoucher = `-- name: RedeemVoucher :exec

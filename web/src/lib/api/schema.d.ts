@@ -642,6 +642,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stores/{storeId}/vouchers/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a voucher now. Checkouts that used it keep their discount.
+         * @description Does nothing when it is already over. One that has not started never will.
+         */
+        post: operations["endStoreVoucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cart": {
         parameters: {
             query?: never;
@@ -1188,6 +1211,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Users, newest first. Deleted ones are left out. */
+        get: operations["listUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Suspend or reinstate a user
+         * @description Suspending ends every session and agent token of the user at once. Their store and orders stay as they are. Refused for yourself, and for the last user who can manage roles.
+         */
+        patch: operations["updateUser"];
+        trace?: never;
+    };
     "/v1/admin/users/{id}/roles": {
         parameters: {
             query?: never;
@@ -1338,6 +1400,28 @@ export interface paths {
         put?: never;
         /** Add a voucher for items of every store */
         post: operations["createVoucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/vouchers/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a voucher now. Checkouts that used it keep their discount.
+         * @description Does nothing when it is already over. One that has not started never will.
+         */
+        post: operations["endVoucher"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1638,6 +1722,28 @@ export interface components {
             /** @description System roles cannot be deleted */
             isSystem: boolean;
             permissions: string[];
+        };
+        /** @enum {string} */
+        UserStatus: "active" | "suspended";
+        UpdateUserRequest: {
+            status: components["schemas"]["UserStatus"];
+        };
+        AdminUserResponse: {
+            data: components["schemas"]["AdminUser"];
+        };
+        AdminUserPageResponse: {
+            data: components["schemas"]["AdminUser"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        AdminUser: {
+            /** @description UUID */
+            id: string;
+            email: string;
+            fullName: string;
+            emailVerified: boolean;
+            status: components["schemas"]["UserStatus"];
+            /** Format: date-time */
+            createdAt: string;
         };
         AssignRoleRequest: {
             /** @description UUID */
@@ -3591,6 +3697,32 @@ export interface operations {
             422: components["responses"]["Problem"];
         };
     };
+    endStoreVoucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ended voucher */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     getCart: {
         parameters: {
             query?: never;
@@ -4456,6 +4588,68 @@ export interface operations {
             409: components["responses"]["Problem"];
         };
     };
+    listUsers: {
+        parameters: {
+            query?: {
+                /** @description Part of the name or email */
+                q?: string;
+                limit?: number;
+                /** @description nextCursor of the previous page, with the same q */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserPageResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description The changed user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
     listUserRoles: {
         parameters: {
             query?: never;
@@ -4741,6 +4935,31 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+        };
+    };
+    endVoucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ended voucher */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     listBanners: {

@@ -476,3 +476,58 @@ func TestBanners(t *testing.T) {
 		admin.expect(admin.send("POST", "/v1/admin/banners", admin.token, body), 422, "VALIDATION_ERROR")
 	}
 }
+
+func TestEndVoucher(t *testing.T) {
+	seller, rival, admin := newSellerClient(t), newSellerClient(t), newRoleClient(t, "admin")
+	variantID := seller.stocked("Mug", 1000, 10)
+	id := func(code string) string { return seller.queryID(`SELECT id FROM vouchers WHERE code = $1`, code) }
+
+	code := seller.offer(`"percentOff":10,"perUserLimit":5`)
+	b := newBuyer(t)
+	b.set(variantID, 1)
+	order := b.checkout(b.order(uuid.NewString(), with(code)), 201)
+
+	path := "/vouchers/" + id(code) + "/end"
+	rival.expect(rival.call("POST", path, ""), 404, "VOUCHER_NOT_FOUND")
+	rival.expect(rival.send("POST", "/v1/stores/"+seller.storeID+path, rival.token, ""), 404, "STORE_NOT_FOUND")
+	admin.expect(admin.send("POST", "/v1/admin"+path, admin.token, ""), 404, "VOUCHER_NOT_FOUND")
+	seller.expect(seller.send("POST", "/v1/admin"+path, seller.token, ""), 403, "FORBIDDEN")
+	for _, unknown := range []string{uuid.NewString(), "nonsense"} {
+		seller.expect(seller.call("POST", "/vouchers/"+unknown+"/end", ""), 404, "VOUCHER_NOT_FOUND")
+	}
+
+	ended := seller.voucher(seller.call("POST", path, ""), 200)
+	if time.Since(ended.EndsAt).Abs() > time.Minute || ended.StartsAt.Year() != 2026 || ended.UsedCount != 1 {
+		t.Errorf("got %+v", ended)
+	}
+
+	if again := seller.voucher(seller.call("POST", path, ""), 200); !again.EndsAt.Equal(ended.EndsAt) {
+		t.Errorf("ending again moved the end from %v to %v", ended.EndsAt, again.EndsAt)
+	}
+
+	b.set(variantID, 1)
+	b.refused(b.preview(with(code)), "This voucher has expired.")
+	b.refused(b.order(uuid.NewString(), with(code)), "This voucher has expired.")
+	if b.queryText(`SELECT sum(discount)::text FROM orders WHERE checkout_id = $1::uuid`, order.Id) != "100" {
+		t.Error("the earlier checkout lost its discount")
+	}
+
+	// One that has not started never will.
+	later := admin.voucher(admin.send("POST", "/v1/admin/vouchers", admin.token, `{"code":"`+newVoucherCode()+
+		`","percentOff":10,"startsAt":"2098-01-01T00:00:00Z","endsAt":"2099-01-01T00:00:00Z"}`), 201)
+	path = "/v1/admin/vouchers/" + later.Id + "/end"
+	for range 2 {
+		ended = admin.voucher(admin.send("POST", path, admin.token, ""), 200)
+	}
+
+	if ended.EndsAt.After(time.Now().Add(time.Minute)) || !ended.StartsAt.Before(ended.EndsAt) {
+		t.Errorf("got %+v", ended)
+	}
+
+	b.refused(b.preview(with(later.Code)), "This voucher has expired.")
+	log := admin.auditLogs("entity=voucher:" + later.Id).Data
+	if len(log) != 2 || log[0].Action != "voucher.end" ||
+		(*log[0].Changes.Before)["endsAt"] == (*log[0].Changes.After)["endsAt"] {
+		t.Errorf("got %+v", log)
+	}
+}

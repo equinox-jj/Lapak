@@ -7,12 +7,13 @@ import (
 )
 
 type Service struct {
-	pool *pgxpool.Pool
-	repo *Repository
+	pool  *pgxpool.Pool
+	repo  *Repository
+	roles RoleManagers
 }
 
-func NewService(pool *pgxpool.Pool, repo *Repository) *Service {
-	return &Service{pool: pool, repo: repo}
+func NewService(pool *pgxpool.Pool, repo *Repository, roles RoleManagers) *Service {
+	return &Service{pool: pool, repo: repo, roles: roles}
 }
 
 // AuditLogs returns one page and whether there are more.

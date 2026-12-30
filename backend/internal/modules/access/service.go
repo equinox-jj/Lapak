@@ -94,24 +94,20 @@ func (s *Service) UpdateRole(ctx context.Context, actorID, id uuid.UUID, in Role
 
 	var role Role
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := s.repo.LockRoleManagers(ctx, tx); err != nil {
-			return err
-		}
+		var before Role
+		err := s.KeepRoleManager(ctx, tx, func() error {
+			var err error
+			if before, err = s.repo.LockRole(ctx, tx, id); err != nil {
+				return err
+			}
 
-		before, err := s.repo.LockRole(ctx, tx, id)
+			if err := s.repo.SetRoleName(ctx, tx, id, in.Name); err != nil {
+				return err
+			}
+
+			return s.repo.SetRolePermissions(ctx, tx, id, in.Permissions)
+		})
 		if err != nil {
-			return err
-		}
-
-		if err := s.repo.SetRoleName(ctx, tx, id, in.Name); err != nil {
-			return err
-		}
-
-		if err := s.repo.SetRolePermissions(ctx, tx, id, in.Permissions); err != nil {
-			return err
-		}
-
-		if err := s.checkRoleManagerLeft(ctx, tx); err != nil {
 			return err
 		}
 
@@ -157,9 +153,17 @@ func (s *Service) DeleteRole(ctx context.Context, actorID, id uuid.UUID) error {
 	})
 }
 
-// checkRoleManagerLeft must run after the change, in a transaction that called
-// LockRoleManagers before it.
-func (s *Service) checkRoleManagerLeft(ctx context.Context, tx pgx.Tx) error {
+// KeepRoleManager runs a change, and returns ErrLastAdmin when that leaves no
+// active user who can manage roles (BR-ACC-8). Such changes take turns.
+func (s *Service) KeepRoleManager(ctx context.Context, tx pgx.Tx, change func() error) error {
+	if err := s.repo.LockRoleManagers(ctx, tx); err != nil {
+		return err
+	}
+
+	if err := change(); err != nil {
+		return err
+	}
+
 	found, err := s.repo.HasRoleManager(ctx, tx)
 	if err != nil {
 		return err

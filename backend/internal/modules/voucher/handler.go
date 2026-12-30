@@ -118,6 +118,40 @@ func (h *Handler) create(c *gin.Context, do func(Input) (Voucher, error)) {
 	httpx.JSON(c.Writer, http.StatusCreated, openapi.VoucherResponse{Data: voucherBody(v)})
 }
 
+func (h *Handler) EndStoreVoucher(c *gin.Context, store, id string) {
+	storeID, err := uuid.Parse(store)
+	if err != nil {
+		httpx.Fail(c, errStoreNotFound)
+		return
+	}
+
+	h.end(c, id, func(voucherID uuid.UUID) (Voucher, error) {
+		return h.service.EndForStore(c.Request.Context(), storeID, voucherID)
+	})
+}
+
+func (h *Handler) EndVoucher(c *gin.Context, id string) {
+	h.end(c, id, func(voucherID uuid.UUID) (Voucher, error) {
+		return h.service.EndForPlatform(c.Request.Context(), httpx.CurrentIdentity(c).UserID, voucherID)
+	})
+}
+
+func (h *Handler) end(c *gin.Context, id string, do func(uuid.UUID) (Voucher, error)) {
+	voucherID, err := uuid.Parse(id)
+	if err != nil {
+		httpx.Fail(c, ErrVoucherNotFound)
+		return
+	}
+
+	v, err := do(voucherID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	httpx.JSON(c.Writer, http.StatusOK, openapi.VoucherResponse{Data: voucherBody(v)})
+}
+
 func amount(m *openapi.Money) *money.Input {
 	if m == nil {
 		return nil

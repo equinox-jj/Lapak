@@ -762,6 +762,25 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/vouchers/{id}/end:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: endStoreVoucher
+      summary: End a voucher now. Checkouts that used it keep their discount.
+      description: Does nothing when it is already over. One that has not started never will.
+      tags: [Voucher]
+      x-permission: voucher:manage
+      responses:
+        "200":
+          description: The ended voucher
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoucherResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/cart:
     get:
       operationId: getCart
@@ -1391,6 +1410,58 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/admin/users:
+    get:
+      operationId: listUsers
+      summary: Users, newest first. Deleted ones are left out.
+      tags: [Admin]
+      x-permission: user:manage
+      parameters:
+        - { name: q, in: query, description: Part of the name or email, schema: { type: string, maxLength: 100 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - name: cursor
+          in: query
+          description: nextCursor of the previous page, with the same q
+          schema: { type: string }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUserPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/users/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateUser
+      summary: Suspend or reinstate a user
+      description: >-
+        Suspending ends every session and agent token of the user at once. Their
+        store and orders stay as they are. Refused for yourself, and for the last
+        user who can manage roles.
+      tags: [Admin]
+      x-permission: user:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUserRequest" }
+      responses:
+        "200":
+          description: The changed user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUserResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/admin/users/{id}/roles:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1597,6 +1668,24 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/vouchers/{id}/end:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: endVoucher
+      summary: End a voucher now. Checkouts that used it keep their discount.
+      description: Does nothing when it is already over. One that has not started never will.
+      tags: [Admin]
+      x-permission: voucher:manage
+      responses:
+        "200":
+          description: The ended voucher
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoucherResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/admin/banners:
     get:
       operationId: listBanners
@@ -2004,6 +2093,37 @@ components:
         permissions:
           type: array
           items: { type: string }
+    UserStatus:
+      type: string
+      enum: [active, suspended]
+    UpdateUserRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/UserStatus" }
+    AdminUserResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/AdminUser" }
+    AdminUserPageResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/AdminUser" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    AdminUser:
+      type: object
+      required: [id, email, fullName, emailVerified, status, createdAt]
+      properties:
+        id: { type: string, description: UUID }
+        email: { type: string }
+        fullName: { type: string }
+        emailVerified: { type: boolean }
+        status: { $ref: "#/components/schemas/UserStatus" }
+        createdAt: { type: string, format: date-time }
     AssignRoleRequest:
       type: object
       required: [roleId]

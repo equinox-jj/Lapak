@@ -37,3 +37,17 @@ WITH returned AS (
     DELETE FROM voucher_redemptions WHERE checkout_id = @checkout_id RETURNING voucher_id
 )
 UPDATE vouchers v SET used_count = v.used_count - 1 FROM returned r WHERE v.id = r.voucher_id;
+
+-- name: LockVoucherOf :one
+-- Of this store, or of the platform when it is NULL.
+SELECT * FROM vouchers
+WHERE id = @id AND store_id IS NOT DISTINCT FROM sqlc.narg(store_id)
+FOR UPDATE;
+
+-- name: EndVoucher :one
+-- Returns no row when it is already over. The start moves only when it is still to
+-- come, because the end must be after it.
+UPDATE vouchers
+SET starts_at = LEAST(starts_at, now() - interval '1 microsecond'), ends_at = now()
+WHERE id = @id AND ends_at > now()
+RETURNING *;
