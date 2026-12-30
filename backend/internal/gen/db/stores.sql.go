@@ -32,6 +32,17 @@ func (q *Queries) GetStore(ctx context.Context, id uuid.UUID) (Store, error) {
 	return i, err
 }
 
+const getStoreOfOwner = `-- name: GetStoreOfOwner :one
+SELECT s.id FROM stores s JOIN users u ON u.id = s.owner_id WHERE u.email = $1
+`
+
+func (q *Queries) GetStoreOfOwner(ctx context.Context, email string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getStoreOfOwner, email)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertStore = `-- name: InsertStore :one
 INSERT INTO stores (owner_id, name, slug, description)
 VALUES ($1, $2, $3, NULLIF($4::text, ''))
@@ -149,17 +160,6 @@ func (q *Queries) ListUserStores(ctx context.Context, userID uuid.UUID) ([]Store
 		return nil, err
 	}
 	return items, nil
-}
-
-const ownerHasStore = `-- name: OwnerHasStore :one
-SELECT EXISTS (SELECT FROM stores s JOIN users u ON u.id = s.owner_id WHERE u.email = $1)
-`
-
-func (q *Queries) OwnerHasStore(ctx context.Context, email string) (bool, error) {
-	row := q.db.QueryRow(ctx, ownerHasStore, email)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const resubmitStore = `-- name: ResubmitStore :one

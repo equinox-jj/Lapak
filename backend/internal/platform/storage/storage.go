@@ -2,6 +2,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -101,6 +102,20 @@ func (s *Storage) SignUpload(
 	}
 
 	return u.String(), headers, nil
+}
+
+// Put stores a file, replacing one with the same key.
+func (s *Storage) Put(ctx context.Context, key, contentType string, file []byte) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	_, err := s.client.PutObject(ctx, s.bucket, key, bytes.NewReader(file), int64(len(file)),
+		minio.PutObjectOptions{ContentType: contentType})
+	if err != nil {
+		return fmt.Errorf("put file in storage: %w", err)
+	}
+
+	return nil
 }
 
 // DetectType returns the content type that the first bytes of a file show,

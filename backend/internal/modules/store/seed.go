@@ -38,7 +38,7 @@ func (s *Service) seedDemoStore(ctx context.Context, email, password string) err
 	email = strings.TrimSpace(email)
 
 	// Before the password check, so that the seller can change the password.
-	found, err := s.repo.OwnerHasStore(ctx, email)
+	_, found, err := s.repo.StoreOf(ctx, email)
 	if err != nil || found {
 		return err
 	}
@@ -61,7 +61,7 @@ func (s *Service) seedDemoStore(ctx context.Context, email, password string) err
 	})
 	if errors.Is(err, ErrHasStore) || errors.Is(err, ErrNameTaken) {
 		// Another process may have been first. If not, the name is really taken.
-		found, findErr := s.repo.OwnerHasStore(ctx, email)
+		_, found, findErr := s.repo.StoreOf(ctx, email)
 		if findErr != nil {
 			return findErr
 		}

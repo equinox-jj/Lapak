@@ -38,6 +38,17 @@ func (q *Queries) GetVariantProduct(ctx context.Context, arg GetVariantProductPa
 	return id, err
 }
 
+const hasProducts = `-- name: HasProducts :one
+SELECT EXISTS (SELECT FROM products WHERE store_id = $1)
+`
+
+func (q *Queries) HasProducts(ctx context.Context, storeID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasProducts, storeID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertImages = `-- name: InsertImages :exec
 INSERT INTO product_images (product_id, object_key, position)
 SELECT $1, k.object_key, k.n - 1
@@ -104,6 +115,25 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) (I
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertStock = `-- name: InsertStock :exec
+WITH stock AS (
+    INSERT INTO inventory (variant_id, on_hand) VALUES ($1, $2)
+)
+INSERT INTO stock_movements (variant_id, quantity, reason)
+SELECT $1, $2, 'restock' WHERE $2::int > 0
+`
+
+type InsertStockParams struct {
+	VariantID uuid.UUID
+	Quantity  int32
+}
+
+// The first stock of a new variant, with its movement.
+func (q *Queries) InsertStock(ctx context.Context, arg InsertStockParams) error {
+	_, err := q.db.Exec(ctx, insertStock, arg.VariantID, arg.Quantity)
+	return err
 }
 
 const insertVariant = `-- name: InsertVariant :one

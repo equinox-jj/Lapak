@@ -46,5 +46,5 @@ UPDATE stores SET status = @new_status, status_reason = NULLIF(@reason::text, ''
 WHERE id = @id AND status = @old_status
 RETURNING *;
 
--- name: OwnerHasStore :one
-SELECT EXISTS (SELECT FROM stores s JOIN users u ON u.id = s.owner_id WHERE u.email = @email);
+-- name: GetStoreOfOwner :one
+SELECT s.id FROM stores s JOIN users u ON u.id = s.owner_id WHERE u.email = @email;

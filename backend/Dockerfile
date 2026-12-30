@@ -4,7 +4,7 @@ ENV CGO_ENABLED=0
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/api ./cmd/worker
+RUN go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/api ./cmd/worker ./cmd/seed
 
 FROM golang:1.27-alpine AS goose
 RUN CGO_ENABLED=0 go install -tags="no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb" \
@@ -19,6 +19,10 @@ CMD ["up"]
 FROM gcr.io/distroless/static-debian12:nonroot AS worker
 COPY --from=build /out/worker /worker
 ENTRYPOINT ["/worker"]
+
+FROM gcr.io/distroless/static-debian12:nonroot AS seed
+COPY --from=build /out/seed /seed
+ENTRYPOINT ["/seed"]
 
 FROM gcr.io/distroless/static-debian12:nonroot AS api
 COPY --from=build /out/api /api
