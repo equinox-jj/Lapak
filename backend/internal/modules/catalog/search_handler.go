@@ -19,6 +19,7 @@ func (h *Handler) ListProducts(c *gin.Context, params openapi.ListProductsParams
 	search := Search{
 		Query:        params.Q,
 		CategorySlug: params.Category,
+		StoreSlug:    params.Store,
 		MinPrice:     params.MinPrice,
 		MaxPrice:     params.MaxPrice,
 		Sort:         sortNewest,

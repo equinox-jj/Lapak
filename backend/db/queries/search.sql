@@ -16,6 +16,7 @@ JOIN stores s ON s.id = p.store_id AND s.status = 'approved'
 WHERE p.status = 'active' AND p.min_price IS NOT NULL
   AND (sqlc.narg(query)::text IS NULL OR p.search_tsv @@ websearch_to_tsquery('simple', sqlc.narg(query)))
   AND (sqlc.narg(category_ids)::uuid[] IS NULL OR p.category_id = ANY(sqlc.narg(category_ids)))
+  AND (sqlc.narg(store_slug)::text IS NULL OR s.slug = sqlc.narg(store_slug))
   AND (sqlc.narg(min_price)::bigint IS NULL OR p.min_price >= sqlc.narg(min_price))
   AND (sqlc.narg(max_price)::bigint IS NULL OR p.min_price <= sqlc.narg(max_price))
   AND (sqlc.narg(after_id)::uuid IS NULL
@@ -36,6 +37,7 @@ JOIN stores s ON s.id = p.store_id AND s.status = 'approved'
 WHERE p.status = 'active' AND p.min_price IS NOT NULL
   AND (sqlc.narg(query)::text IS NULL OR p.search_tsv @@ websearch_to_tsquery('simple', sqlc.narg(query)))
   AND (sqlc.narg(category_ids)::uuid[] IS NULL OR p.category_id = ANY(sqlc.narg(category_ids)))
+  AND (sqlc.narg(store_slug)::text IS NULL OR s.slug = sqlc.narg(store_slug))
   AND (sqlc.narg(min_price)::bigint IS NULL OR p.min_price >= sqlc.narg(min_price))
   AND (sqlc.narg(max_price)::bigint IS NULL OR p.min_price <= sqlc.narg(max_price))
   AND (sqlc.narg(after_id)::uuid IS NULL
@@ -56,6 +58,7 @@ JOIN stores s ON s.id = p.store_id AND s.status = 'approved'
 WHERE p.status = 'active' AND p.min_price IS NOT NULL
   AND (sqlc.narg(query)::text IS NULL OR p.search_tsv @@ websearch_to_tsquery('simple', sqlc.narg(query)))
   AND (sqlc.narg(category_ids)::uuid[] IS NULL OR p.category_id = ANY(sqlc.narg(category_ids)))
+  AND (sqlc.narg(store_slug)::text IS NULL OR s.slug = sqlc.narg(store_slug))
   AND (sqlc.narg(min_price)::bigint IS NULL OR p.min_price >= sqlc.narg(min_price))
   AND (sqlc.narg(max_price)::bigint IS NULL OR p.min_price <= sqlc.narg(max_price))
   AND (sqlc.narg(after_id)::uuid IS NULL

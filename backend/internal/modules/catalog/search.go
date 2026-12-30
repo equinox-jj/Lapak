@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
+	"github.com/equinox-jj/Lapak/backend/internal/slug"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
@@ -21,10 +21,6 @@ const (
 	maxSuggestions = 8
 	maxSimilar     = 8
 )
-
-// slugPattern is what productSlug makes. Anything else needs no query, and could
-// hold characters that PostgreSQL refuses.
-var slugPattern = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 // SearchProducts returns one page of visible products and whether there are
 // more. The limit must be valid; v holds problems found while reading the query.
@@ -49,9 +45,13 @@ func (s *Service) SearchProducts(
 		return nil, false, err
 	}
 
+	if in.StoreSlug != nil && !slug.Valid(*in.StoreSlug) {
+		return nil, false, nil
+	}
+
 	var categoryIDs []uuid.UUID
 	if in.CategorySlug != nil {
-		if !slugPattern.MatchString(*in.CategorySlug) {
+		if !slug.Valid(*in.CategorySlug) {
 			return nil, false, nil
 		}
 
@@ -134,12 +134,12 @@ func (s *Service) SuggestProducts(ctx context.Context, query string) ([]string, 
 	return s.repo.SuggestNames(ctx, prefixes, maxSuggestions)
 }
 
-func (s *Service) visibleProduct(ctx context.Context, slug string) (ListingDetail, error) {
-	if !slugPattern.MatchString(slug) {
+func (s *Service) visibleProduct(ctx context.Context, productSlug string) (ListingDetail, error) {
+	if !slug.Valid(productSlug) {
 		return ListingDetail{}, ErrProductNotFound
 	}
 
-	return s.repo.Listing(ctx, slug)
+	return s.repo.Listing(ctx, productSlug)
 }
 
 // prefixQuery turns "rain sne" into the tsquery "rain:* & sne:*". It keeps only

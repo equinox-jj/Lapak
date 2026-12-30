@@ -87,6 +87,15 @@ func (s *Service) ListMine(ctx context.Context, userID uuid.UUID) ([]Store, erro
 	return s.repo.ListByUser(ctx, userID)
 }
 
+// Approved returns the store that anyone may see, or ErrStoreNotFound.
+func (s *Service) Approved(ctx context.Context, storeSlug string) (Store, error) {
+	if !slug.Valid(storeSlug) {
+		return Store{}, ErrStoreNotFound
+	}
+
+	return s.repo.Approved(ctx, storeSlug)
+}
+
 // IsApproved reports whether the store exists and may sell (BR-CAT-2).
 func (s *Service) IsApproved(ctx context.Context, id uuid.UUID) (bool, error) {
 	store, _, err := s.repo.Get(ctx, id)

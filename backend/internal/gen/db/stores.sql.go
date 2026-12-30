@@ -11,6 +11,27 @@ import (
 	"github.com/google/uuid"
 )
 
+const getApprovedStore = `-- name: GetApprovedStore :one
+SELECT id, owner_id, name, slug, description, logo_url, status, created_at, status_reason FROM stores WHERE slug = $1 AND status = 'approved'
+`
+
+func (q *Queries) GetApprovedStore(ctx context.Context, slug string) (Store, error) {
+	row := q.db.QueryRow(ctx, getApprovedStore, slug)
+	var i Store
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Slug,
+		&i.Description,
+		&i.LogoUrl,
+		&i.Status,
+		&i.CreatedAt,
+		&i.StatusReason,
+	)
+	return i, err
+}
+
 const getStore = `-- name: GetStore :one
 SELECT id, owner_id, name, slug, description, logo_url, status, created_at, status_reason FROM stores WHERE id = $1
 `

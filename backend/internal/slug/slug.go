@@ -24,3 +24,11 @@ func Make(name string) string {
 
 	return strings.TrimSuffix(b.String(), "-")
 }
+
+// Valid reports whether Make could have made the text. Check slugs from a client
+// with it: others match nothing, and may hold characters that PostgreSQL refuses.
+func Valid(s string) bool {
+	return s != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-'
+	})
+}

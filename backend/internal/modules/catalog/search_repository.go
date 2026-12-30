@@ -12,11 +12,12 @@ import (
 )
 
 // Search returns at most maxRows visible products. A nil categoryIDs means every
-// category; the slug in the search is ignored.
+// category; the category slug in the search is ignored.
 func (r *Repository) Search(ctx context.Context, in Search, categoryIDs []uuid.UUID, maxRows int) ([]Listing, error) {
 	params := db.SearchNewestParams{
 		Query:       in.Query,
 		CategoryIds: categoryIDs,
+		StoreSlug:   in.StoreSlug,
 		MinPrice:    in.MinPrice,
 		MaxPrice:    in.MaxPrice,
 		AfterID:     in.AfterID,
