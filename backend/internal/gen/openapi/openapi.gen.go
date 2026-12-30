@@ -961,6 +961,15 @@ type ForgotPasswordRequest struct {
 	Email string `json:"email"`
 }
 
+// GoogleLoginRequest defines model for GoogleLoginRequest.
+type GoogleLoginRequest struct {
+	// DeviceName Example: Pixel 9
+	DeviceName *string `json:"deviceName,omitempty"`
+
+	// IdToken The ID token that Google gave the app for this API's client ID
+	IdToken string `json:"idToken"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status HealthStatus `json:"status"`
@@ -2208,6 +2217,9 @@ type CreateVoucherJSONRequestBody = CreateVoucherRequest
 // ForgotPasswordJSONRequestBody defines body for ForgotPassword for application/json ContentType.
 type ForgotPasswordJSONRequestBody = ForgotPasswordRequest
 
+// LoginWithGoogleJSONRequestBody defines body for LoginWithGoogle for application/json ContentType.
+type LoginWithGoogleJSONRequestBody = GoogleLoginRequest
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -2390,6 +2402,9 @@ type ServerInterface interface {
 	// ForgotPassword Email a password reset link. The response is the same whether or not the account exists.
 	// (POST /v1/auth/forgot-password)
 	ForgotPassword(c *gin.Context)
+	// LoginWithGoogle Start a session with a Google account
+	// (POST /v1/auth/google)
+	LoginWithGoogle(c *gin.Context)
 	// Login Start a session
 	// (POST /v1/auth/login)
 	Login(c *gin.Context)
@@ -3324,6 +3339,19 @@ func (siw *ServerInterfaceWrapper) ForgotPassword(c *gin.Context) {
 	}
 
 	siw.Handler.ForgotPassword(c)
+}
+
+// LoginWithGoogle operation middleware
+func (siw *ServerInterfaceWrapper) LoginWithGoogle(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.LoginWithGoogle(c)
 }
 
 // Login operation middleware
@@ -5302,6 +5330,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/auth/register", wrapper.Register)
 	router.POST(options.BaseURL+"/v1/auth/verify-email", wrapper.VerifyEmail)
 	router.POST(options.BaseURL+"/v1/auth/login", wrapper.Login)
+	router.POST(options.BaseURL+"/v1/auth/google", wrapper.LoginWithGoogle)
 	router.POST(options.BaseURL+"/v1/auth/refresh", wrapper.Refresh)
 	router.POST(options.BaseURL+"/v1/auth/logout", wrapper.Logout)
 	router.POST(options.BaseURL+"/v1/auth/forgot-password", wrapper.ForgotPassword)

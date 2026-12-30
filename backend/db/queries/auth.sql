@@ -95,3 +95,24 @@ ORDER BY created_at DESC, id;
 -- name: RevokeOwnSession :execrows
 UPDATE sessions SET revoked_at = now()
 WHERE id = @id AND user_id = @user_id AND revoked_at IS NULL AND expires_at > now();
+
+-- name: LockGoogleUser :one
+-- FOR SHARE makes a reset or suspension wait, so those always end every session.
+SELECT u.* FROM users u JOIN auth_identities i ON i.user_id = u.id
+WHERE i.provider = 'google' AND i.provider_user_id = @subject
+FOR SHARE OF u;
+
+-- name: LockUserByEmail :one
+SELECT * FROM users WHERE email = @email FOR UPDATE;
+
+-- name: LinkGoogle :exec
+-- Does nothing when a sign-in at the same moment linked it.
+INSERT INTO auth_identities (user_id, provider, provider_user_id) VALUES (@user_id, 'google', @subject)
+ON CONFLICT (provider, provider_user_id) DO NOTHING;
+
+-- name: InsertSession :exec
+INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, expires_at)
+VALUES (@id, @user_id, @refresh_token_hash, sqlc.narg(device_name), @expires_at);
+
+-- name: RemovePassword :exec
+UPDATE users SET password_hash = NULL, updated_at = now() WHERE id = @id;

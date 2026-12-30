@@ -150,6 +150,30 @@ func (q *Queries) InsertPasswordSession(ctx context.Context, arg InsertPasswordS
 	return result.RowsAffected(), nil
 }
 
+const insertSession = `-- name: InsertSession :exec
+INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, expires_at)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertSessionParams struct {
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	RefreshTokenHash string
+	DeviceName       *string
+	ExpiresAt        time.Time
+}
+
+func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) error {
+	_, err := q.db.Exec(ctx, insertSession,
+		arg.ID,
+		arg.UserID,
+		arg.RefreshTokenHash,
+		arg.DeviceName,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const insertUser = `-- name: InsertUser :one
 INSERT INTO users (email, password_hash, full_name)
 VALUES ($1, $2, $3)
@@ -201,6 +225,22 @@ func (q *Queries) InsertVerificationToken(ctx context.Context, arg InsertVerific
 		arg.TokenHash,
 		arg.ExpiresAt,
 	)
+	return err
+}
+
+const linkGoogle = `-- name: LinkGoogle :exec
+INSERT INTO auth_identities (user_id, provider, provider_user_id) VALUES ($1, 'google', $2)
+ON CONFLICT (provider, provider_user_id) DO NOTHING
+`
+
+type LinkGoogleParams struct {
+	UserID  uuid.UUID
+	Subject string
+}
+
+// Does nothing when a sign-in at the same moment linked it.
+func (q *Queries) LinkGoogle(ctx context.Context, arg LinkGoogleParams) error {
+	_, err := q.db.Exec(ctx, linkGoogle, arg.UserID, arg.Subject)
 	return err
 }
 
@@ -280,6 +320,31 @@ func (q *Queries) ListUserRoles(ctx context.Context, userID uuid.UUID) ([]ListUs
 	return items, nil
 }
 
+const lockGoogleUser = `-- name: LockGoogleUser :one
+SELECT u.id, u.email, u.password_hash, u.full_name, u.phone, u.avatar_url, u.status, u.email_verified_at, u.created_at, u.updated_at FROM users u JOIN auth_identities i ON i.user_id = u.id
+WHERE i.provider = 'google' AND i.provider_user_id = $1
+FOR SHARE OF u
+`
+
+// FOR SHARE makes a reset or suspension wait, so those always end every session.
+func (q *Queries) LockGoogleUser(ctx context.Context, subject string) (User, error) {
+	row := q.db.QueryRow(ctx, lockGoogleUser, subject)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.FullName,
+		&i.Phone,
+		&i.AvatarUrl,
+		&i.Status,
+		&i.EmailVerifiedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockSession = `-- name: LockSession :one
 SELECT s.id, s.user_id, s.refresh_token_hash, u.status AS user_status,
        (s.revoked_at IS NULL AND s.expires_at > now())::boolean AS active
@@ -308,6 +373,37 @@ func (q *Queries) LockSession(ctx context.Context, id uuid.UUID) (LockSessionRow
 		&i.Active,
 	)
 	return i, err
+}
+
+const lockUserByEmail = `-- name: LockUserByEmail :one
+SELECT id, email, password_hash, full_name, phone, avatar_url, status, email_verified_at, created_at, updated_at FROM users WHERE email = $1 FOR UPDATE
+`
+
+func (q *Queries) LockUserByEmail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRow(ctx, lockUserByEmail, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.FullName,
+		&i.Phone,
+		&i.AvatarUrl,
+		&i.Status,
+		&i.EmailVerifiedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const removePassword = `-- name: RemovePassword :exec
+UPDATE users SET password_hash = NULL, updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) RemovePassword(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, removePassword, id)
+	return err
 }
 
 const revokeOwnSession = `-- name: RevokeOwnSession :execrows

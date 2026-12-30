@@ -21,13 +21,15 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{queries: db.New(pool)}
 }
 
-// InsertUser returns ErrEmailTaken when the email is in use.
+// InsertUser returns ErrEmailTaken when the email is in use. The hash is empty for
+// accounts without a password.
 func (r *Repository) InsertUser(ctx context.Context, tx pgx.Tx, email, passwordHash, fullName string) (User, error) {
-	row, err := r.queries.WithTx(tx).InsertUser(ctx, db.InsertUserParams{
-		Email:        email,
-		PasswordHash: &passwordHash,
-		FullName:     fullName,
-	})
+	params := db.InsertUserParams{Email: email, FullName: fullName}
+	if passwordHash != "" {
+		params.PasswordHash = &passwordHash
+	}
+
+	row, err := r.queries.WithTx(tx).InsertUser(ctx, params)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrEmailTaken
 	}
@@ -165,6 +167,67 @@ func (r *Repository) InsertPasswordSession(
 
 	if n == 0 {
 		return ErrInvalidCredentials
+	}
+
+	return nil
+}
+
+// GoogleUser returns the owner of a Google account, and reports false when it is not
+// linked. The user cannot change until the transaction ends.
+func (r *Repository) GoogleUser(ctx context.Context, tx pgx.Tx, subject string) (lockedUser, bool, error) {
+	row, err := r.queries.WithTx(tx).LockGoogleUser(ctx, subject)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return lockedUser{}, false, nil
+	}
+	if err != nil {
+		return lockedUser{}, false, fmt.Errorf("lock google user: %w", err)
+	}
+
+	return lockedUser{User: toUser(row), Status: row.Status}, true, nil
+}
+
+// LockUserByEmail returns a user that no other transaction can change.
+func (r *Repository) LockUserByEmail(ctx context.Context, tx pgx.Tx, email string) (lockedUser, error) {
+	row, err := r.queries.WithTx(tx).LockUserByEmail(ctx, email)
+	if err != nil {
+		return lockedUser{}, fmt.Errorf("lock user by email: %w", err)
+	}
+
+	return lockedUser{User: toUser(row), Status: row.Status}, nil
+}
+
+func (r *Repository) LinkGoogle(ctx context.Context, tx pgx.Tx, userID uuid.UUID, subject string) error {
+	err := r.queries.WithTx(tx).LinkGoogle(ctx, db.LinkGoogleParams{UserID: userID, Subject: subject})
+	if err != nil {
+		return fmt.Errorf("link google account: %w", err)
+	}
+
+	return nil
+}
+
+// InsertSession needs a user that is locked and active.
+func (r *Repository) InsertSession(
+	ctx context.Context,
+	tx pgx.Tx,
+	id, userID uuid.UUID,
+	secretHash, deviceName string,
+	expiresAt time.Time,
+) error {
+	params := db.InsertSessionParams{ID: id, UserID: userID, RefreshTokenHash: secretHash, ExpiresAt: expiresAt}
+	if deviceName != "" {
+		params.DeviceName = &deviceName
+	}
+
+	if err := r.queries.WithTx(tx).InsertSession(ctx, params); err != nil {
+		return fmt.Errorf("insert session: %w", err)
+	}
+
+	return nil
+}
+
+func (r *Repository) RemovePassword(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	if err := r.queries.WithTx(tx).RemovePassword(ctx, userID); err != nil {
+		return fmt.Errorf("remove password: %w", err)
 	}
 
 	return nil

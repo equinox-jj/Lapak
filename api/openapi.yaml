@@ -97,6 +97,28 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Problem" }
+  /v1/auth/google:
+    post:
+      operationId: loginWithGoogle
+      summary: Start a session with a Google account
+      description: >-
+        The first time, this creates an account or links the one with the same email. If that email was never
+        verified, its password stops working and its sessions end, because someone else may have registered it.
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoogleLoginRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/TokensIssued" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Problem" }
   /v1/auth/refresh:
     post:
       operationId: refresh
@@ -2038,6 +2060,12 @@ components:
       properties:
         email: { type: string, example: budi@example.com }
         password: { type: string }
+        deviceName: { type: string, maxLength: 100, example: Pixel 9 }
+    GoogleLoginRequest:
+      type: object
+      required: [idToken]
+      properties:
+        idToken: { type: string, description: The ID token that Google gave the app for this API's client ID }
         deviceName: { type: string, maxLength: 100, example: Pixel 9 }
     RefreshRequest:
       type: object
