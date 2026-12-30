@@ -141,6 +141,80 @@ func (q *Queries) InsertVariant(ctx context.Context, arg InsertVariantParams) (P
 	return i, err
 }
 
+const listAdminProducts = `-- name: ListAdminProducts :many
+SELECT p.id, p.category_id, p.name, p.slug, p.description, p.status, p.block_reason, p.created_at, p.updated_at,
+       s.id AS store_id, s.name AS store_name, s.slug AS store_slug
+FROM products p
+JOIN stores s ON s.id = p.store_id
+WHERE ($1::text IS NULL OR p.search_tsv @@ websearch_to_tsquery('simple', $1))
+  AND ($2::text IS NULL OR p.status = $2)
+  AND ($3::uuid IS NULL
+       OR (p.created_at, p.id) < (SELECT b.created_at, b.id FROM products b WHERE b.id = $3))
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT $4::bigint
+`
+
+type ListAdminProductsParams struct {
+	Query    *string
+	Status   *string
+	BeforeID *uuid.UUID
+	MaxRows  int64
+}
+
+type ListAdminProductsRow struct {
+	ID          uuid.UUID
+	CategoryID  uuid.UUID
+	Name        string
+	Slug        string
+	Description string
+	Status      string
+	BlockReason *string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	StoreID     uuid.UUID
+	StoreName   string
+	StoreSlug   string
+}
+
+// Every store, newest first. The cursor is the last product of the previous page.
+func (q *Queries) ListAdminProducts(ctx context.Context, arg ListAdminProductsParams) ([]ListAdminProductsRow, error) {
+	rows, err := q.db.Query(ctx, listAdminProducts,
+		arg.Query,
+		arg.Status,
+		arg.BeforeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAdminProductsRow{}
+	for rows.Next() {
+		var i ListAdminProductsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CategoryID,
+			&i.Name,
+			&i.Slug,
+			&i.Description,
+			&i.Status,
+			&i.BlockReason,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.StoreID,
+			&i.StoreName,
+			&i.StoreSlug,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listImages = `-- name: ListImages :many
 SELECT id, product_id, object_key, position FROM product_images WHERE product_id = ANY($1::uuid[]) ORDER BY position, id
 `

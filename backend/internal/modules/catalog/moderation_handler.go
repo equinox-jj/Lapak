@@ -7,7 +7,31 @@ import (
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
+	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
+
+func (h *Handler) ListAdminProducts(c *gin.Context, params openapi.ListAdminProductsParams) {
+	var v validate.Fields
+	filter, limit := productQuery(&v, params.Status, params.Limit, params.Cursor)
+
+	products, more, err := h.service.AllProducts(c.Request.Context(), &v, params.Q, filter, limit)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	data := make([]openapi.AdminProduct, len(products))
+	for i, p := range products {
+		data[i] = openapi.AdminProduct{Product: h.productBody(p.Product), Store: storeRefBody(p.Store)}
+	}
+
+	page := httpx.Pagination{Limit: limit, HasMore: more}
+	if more {
+		page.NextCursor = data[len(data)-1].Product.Id
+	}
+
+	httpx.List(c.Writer, data, page)
+}
 
 func (h *Handler) BlockProduct(c *gin.Context, product string) {
 	id, err := parseID(product, ErrProductNotFound)

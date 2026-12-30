@@ -13,6 +13,33 @@ import (
 
 const maxBlockReasonLen = 500
 
+// AllProducts returns one page of the products of every store and whether there
+// are more. The limit must be valid; v holds problems found while reading the
+// query.
+func (s *Service) AllProducts(
+	ctx context.Context,
+	v *validate.Fields,
+	query *string,
+	f ProductFilter,
+	limit int,
+) ([]StoredProduct, bool, error) {
+	query = cleanQuery(v, query)
+	if err := v.Err(); err != nil {
+		return nil, false, err
+	}
+
+	products, err := s.repo.AllProducts(ctx, query, f, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+
+	if len(products) > limit {
+		return products[:limit], true, nil
+	}
+
+	return products, false, nil
+}
+
 // BlockProduct takes a product out of the catalog, whatever its status. Only an
 // admin can undo it (BR-CAT-7).
 func (s *Service) BlockProduct(ctx context.Context, actorID, id uuid.UUID, reason string) error {

@@ -34,15 +34,7 @@ func (s *Service) SearchProducts(
 	in Search,
 	limit int,
 ) ([]Listing, bool, error) {
-	if in.Query != nil {
-		query := strings.TrimSpace(*in.Query)
-		v.OptionalText("q", query, maxQueryLen)
-		in.Query = &query
-		if query == "" {
-			in.Query = nil
-		}
-	}
-
+	in.Query = cleanQuery(v, in.Query)
 	checkPriceFilter(v, "minPrice", in.MinPrice)
 	checkPriceFilter(v, "maxPrice", in.MaxPrice)
 	if !slices.Contains([]string{sortNewest, sortPriceAsc, sortPriceDesc}, in.Sort) {
@@ -162,6 +154,21 @@ func prefixQuery(text string) string {
 	}
 
 	return strings.Join(words, ":* & ") + ":*"
+}
+
+// cleanQuery returns nil when there is nothing to search for.
+func cleanQuery(v *validate.Fields, query *string) *string {
+	if query == nil {
+		return nil
+	}
+
+	text := strings.TrimSpace(*query)
+	v.OptionalText("q", text, maxQueryLen)
+	if text == "" {
+		return nil
+	}
+
+	return &text
 }
 
 func checkPriceFilter(v *validate.Fields, name string, price *int64) {

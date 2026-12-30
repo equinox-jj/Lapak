@@ -820,6 +820,27 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/products:
+    get:
+      operationId: listAdminProducts
+      summary: Products of every store in every status, newest first
+      tags: [Admin]
+      x-permission: product:moderate
+      parameters:
+        - { name: q, in: query, description: Words in the name or description, schema: { type: string, maxLength: 100 } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ProductStatus" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminProductPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/admin/products/{id}/block:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1308,6 +1329,20 @@ components:
       type: object
       properties:
         reason: { type: string, maxLength: 500, description: Required to reject or suspend. The owner can read it. }
+    AdminProductPageResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/AdminProduct" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    AdminProduct:
+      type: object
+      required: [product, store]
+      properties:
+        product: { $ref: "#/components/schemas/StoreProduct" }
+        store: { $ref: "#/components/schemas/ProductStore" }
     BlockProductRequest:
       type: object
       required: [reason]
