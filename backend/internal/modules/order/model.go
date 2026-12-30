@@ -165,6 +165,28 @@ type (
 		CreatedAt time.Time
 	}
 
+	// Sales is what a store sold in a range of days.
+	Sales struct {
+		Revenue  int64
+		Orders   int
+		Days     []DaySales     // every day, oldest first
+		Products []ProductSales // the best ones first
+	}
+
+	DaySales struct {
+		Day     time.Time // midnight UTC, for a day in Jakarta
+		Revenue int64
+		Orders  int
+	}
+
+	ProductSales struct {
+		ID         uuid.UUID
+		Name, Slug string
+		ImageKey   string // empty when there is none
+		Units      int
+		Amount     int64 // before discounts and without shipping
+	}
+
 	// locked is an order that no other transaction can change.
 	locked struct {
 		ID              uuid.UUID

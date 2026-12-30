@@ -655,6 +655,35 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/summary:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getStoreSummary
+      summary: What the store sold in a range of days
+      description: >-
+        Counts paid orders by the day they were placed, in Jakarta time. Cancelled orders are left out, also when
+        they are cancelled later.
+      tags: [Order]
+      x-permission: store:manage
+      parameters:
+        - { name: from, in: query, required: true, description: The first day, schema: { type: string, format: date } }
+        - name: to
+          in: query
+          required: true
+          description: The last day, which is included. A range has at most 366 days.
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: The summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreSummaryResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/stores/{storeId}/orders:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -2822,6 +2851,46 @@ components:
         courier: { type: string, maxLength: 50, example: jne }
         service: { type: string, maxLength: 50, description: The service the buyer chose when left out }
         trackingNumber: { type: string, maxLength: 100, example: JNE123456 }
+    StoreSummaryResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/StoreSummary" }
+    StoreSummary:
+      type: object
+      required: [revenue, orders, days, topProducts]
+      properties:
+        revenue:
+          description: The totals of the orders, so with shipping and after discounts
+          allOf: [{ $ref: "#/components/schemas/Money" }]
+        orders: { type: integer }
+        days:
+          type: array
+          description: Every day of the range in order, also those without orders
+          items: { $ref: "#/components/schemas/DaySales" }
+        topProducts:
+          type: array
+          description: The 5 products with the highest sales
+          items: { $ref: "#/components/schemas/ProductSales" }
+    DaySales:
+      type: object
+      required: [date, revenue, orders]
+      properties:
+        date: { type: string, format: date }
+        revenue: { $ref: "#/components/schemas/Money" }
+        orders: { type: integer }
+    ProductSales:
+      type: object
+      required: [productId, name, slug, units, sales]
+      properties:
+        productId: { type: string, description: UUID }
+        name: { type: string, description: The current name }
+        slug: { type: string }
+        imageUrl: { type: string, description: Omitted when there is none }
+        units: { type: integer }
+        sales:
+          description: The prices paid for the units, before discounts and without shipping
+          allOf: [{ $ref: "#/components/schemas/Money" }]
     OrderPageResponse:
       type: object
       required: [data, pagination]

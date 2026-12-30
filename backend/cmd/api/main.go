@@ -138,6 +138,7 @@ var (
 		"POST /v1/orders/:id/confirm-delivery":                 "order:read_own",
 		"POST /v1/order-items/:id/review":                      "review:write",
 		"PUT /v1/stores/:storeId/reviews/:id/reply":            "store:manage",
+		"GET /v1/stores/:storeId/summary":                      "store:manage",
 		"GET /v1/stores/:storeId/orders":                       "order:fulfill",
 		"GET /v1/stores/:storeId/orders/:id":                   "order:fulfill",
 		"POST /v1/stores/:storeId/orders/:id/accept":           "order:fulfill",

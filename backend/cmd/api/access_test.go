@@ -104,6 +104,10 @@ func TestPermissionsAreRequired(t *testing.T) {
 			":assignmentId", uuid.NewString(),
 			":storeId", uuid.NewString(),
 		).Replace(path)
+		if strings.HasSuffix(path, "/summary") {
+			path += "?from=2026-03-01&to=2026-03-01"
+		}
+
 		c.expect(c.sendKeyed(method, path, "", "{}", uuid.NewString()), 401, "UNAUTHORIZED")
 		c.expect(c.sendKeyed(method, path, token, "{}", uuid.NewString()), 403, "FORBIDDEN")
 	}

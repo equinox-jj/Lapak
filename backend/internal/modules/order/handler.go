@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/oapi-codegen/runtime/types"
 	"go.uber.org/fx"
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
@@ -155,6 +156,48 @@ func (h *Handler) GetStoreOrder(c *gin.Context, store, id string) {
 
 	o, err := h.service.Order(c.Request.Context(), Store(storeID), orderID)
 	h.write(c, o, err)
+}
+
+func (h *Handler) GetStoreSummary(c *gin.Context, store string, params openapi.GetStoreSummaryParams) {
+	storeID, err := uuid.Parse(store)
+	if err != nil {
+		httpx.Fail(c, ErrOrderNotFound)
+		return
+	}
+
+	sales, err := h.service.Sales(c.Request.Context(), storeID, params.From.Time, params.To.Time)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	body := openapi.StoreSummary{
+		Revenue:     money.Body(sales.Revenue),
+		Orders:      sales.Orders,
+		Days:        make([]openapi.DaySales, len(sales.Days)),
+		TopProducts: make([]openapi.ProductSales, len(sales.Products)),
+	}
+
+	for i, d := range sales.Days {
+		body.Days[i] = openapi.DaySales{
+			Date:    types.Date{Time: d.Day},
+			Revenue: money.Body(d.Revenue),
+			Orders:  d.Orders,
+		}
+	}
+
+	for i, p := range sales.Products {
+		body.TopProducts[i] = openapi.ProductSales{
+			ProductId: p.ID.String(),
+			Name:      p.Name,
+			Slug:      p.Slug,
+			ImageUrl:  h.imageURL(p.ImageKey),
+			Units:     p.Units,
+			Sales:     money.Body(p.Amount),
+		}
+	}
+
+	httpx.JSON(c.Writer, http.StatusOK, openapi.StoreSummaryResponse{Data: body})
 }
 
 func (h *Handler) AcceptOrder(c *gin.Context, store, id string) {

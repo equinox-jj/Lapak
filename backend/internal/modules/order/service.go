@@ -2,6 +2,8 @@ package order
 
 import (
 	"context"
+	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -12,7 +14,11 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
-const maxReasonLen = 500
+const (
+	maxReasonLen = 500
+	maxSalesDays = 366 // a leap year
+	topProducts  = 5
+)
 
 type (
 	// Checkouts is the part of the checkout module that orders need.
@@ -75,6 +81,53 @@ func (s *Service) Order(ctx context.Context, of Party, id uuid.UUID) (Order, err
 	}
 
 	return o, nil
+}
+
+// Sales returns what the store sold from one day to another, both included. The
+// days are at midnight UTC.
+func (s *Service) Sales(ctx context.Context, storeID uuid.UUID, from, to time.Time) (Sales, error) {
+	if err := checkRange(from, to); err != nil {
+		return Sales{}, err
+	}
+
+	sold, err := s.repo.SalesByDay(ctx, storeID, from, to)
+	if err != nil {
+		return Sales{}, err
+	}
+
+	products, err := s.repo.TopProducts(ctx, storeID, from, to, topProducts)
+	if err != nil {
+		return Sales{}, err
+	}
+
+	sales := Sales{Products: products}
+	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
+		entry := DaySales{Day: day}
+		if len(sold) > 0 && sold[0].Day.Equal(day) {
+			entry, sold = sold[0], sold[1:]
+		}
+
+		sales.Days = append(sales.Days, entry)
+		sales.Orders += entry.Orders
+		sales.Revenue += entry.Revenue
+	}
+
+	return sales, nil
+}
+
+func checkRange(from, to time.Time) error {
+	var v validate.Fields
+	if to.Before(from) {
+		v.Add(apperr.Field{Name: "to", Code: "OUT_OF_RANGE", Message: "Must not be before from."})
+	} else if !to.Before(from.AddDate(0, 0, maxSalesDays)) {
+		v.Add(apperr.Field{
+			Name:    "to",
+			Code:    "OUT_OF_RANGE",
+			Message: "The range can have at most " + strconv.Itoa(maxSalesDays) + " days.",
+		})
+	}
+
+	return v.Err()
 }
 
 // ReceivedItem returns the product of an item that the buyer has received. An

@@ -444,6 +444,73 @@ func (q *Queries) ListStoreOrders(ctx context.Context, arg ListStoreOrdersParams
 	return items, nil
 }
 
+const listTopProducts = `-- name: ListTopProducts :many
+SELECT p.id, p.name, p.slug, t.units, t.sales,
+       COALESCE((SELECT m.object_key FROM product_images m WHERE m.product_id = p.id
+                 ORDER BY m.position, m.id LIMIT 1), '')::text AS image_key
+FROM (
+    SELECT v.product_id, sum(i.quantity)::bigint AS units, sum(i.unit_price * i.quantity)::bigint AS sales
+    FROM orders o
+    JOIN order_items i ON i.order_id = o.id
+    JOIN product_variants v ON v.id = i.variant_id
+    WHERE o.store_id = $1 AND o.status NOT IN ('awaiting_payment','cancelled')
+      AND o.created_at >= $2 AND o.created_at < $3
+    GROUP BY v.product_id
+) t
+JOIN products p ON p.id = t.product_id
+ORDER BY t.sales DESC, t.units DESC, p.id
+LIMIT $4::bigint
+`
+
+type ListTopProductsParams struct {
+	StoreID uuid.UUID
+	StartAt time.Time
+	EndAt   time.Time
+	MaxRows int64
+}
+
+type ListTopProductsRow struct {
+	ID       uuid.UUID
+	Name     string
+	Slug     string
+	Units    int64
+	Sales    int64
+	ImageKey string
+}
+
+// Of the orders that SumStoreDays counts.
+func (q *Queries) ListTopProducts(ctx context.Context, arg ListTopProductsParams) ([]ListTopProductsRow, error) {
+	rows, err := q.db.Query(ctx, listTopProducts,
+		arg.StoreID,
+		arg.StartAt,
+		arg.EndAt,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTopProductsRow{}
+	for rows.Next() {
+		var i ListTopProductsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.Units,
+			&i.Sales,
+			&i.ImageKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockOrder = `-- name: LockOrder :one
 
 SELECT o.id, o.checkout_id, o.status, o.total, o.shipping_service
@@ -586,4 +653,47 @@ UPDATE shipments SET delivered_at = now() WHERE order_id = $1
 func (q *Queries) SetShipmentDelivered(ctx context.Context, orderID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, setShipmentDelivered, orderID)
 	return err
+}
+
+const sumStoreDays = `-- name: SumStoreDays :many
+SELECT (created_at AT TIME ZONE 'Asia/Jakarta')::date AS day, count(*) AS orders, sum(total)::bigint AS revenue
+FROM orders
+WHERE store_id = $1 AND status NOT IN ('awaiting_payment','cancelled')
+  AND created_at >= $2 AND created_at < $3
+GROUP BY day
+ORDER BY day
+`
+
+type SumStoreDaysParams struct {
+	StoreID uuid.UUID
+	StartAt time.Time
+	EndAt   time.Time
+}
+
+type SumStoreDaysRow struct {
+	Day     time.Time
+	Orders  int64
+	Revenue int64
+}
+
+// The days that have orders, in Jakarta time. An order that is neither awaiting
+// payment nor cancelled was paid.
+func (q *Queries) SumStoreDays(ctx context.Context, arg SumStoreDaysParams) ([]SumStoreDaysRow, error) {
+	rows, err := q.db.Query(ctx, sumStoreDays, arg.StoreID, arg.StartAt, arg.EndAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SumStoreDaysRow{}
+	for rows.Next() {
+		var i SumStoreDaysRow
+		if err := rows.Scan(&i.Day, &i.Orders, &i.Revenue); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

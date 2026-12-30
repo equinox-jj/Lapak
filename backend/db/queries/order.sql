@@ -128,3 +128,31 @@ WHERE o.status = 'delivered' AND s.delivered_at <= now() - interval '3 days'
 ORDER BY s.delivered_at
 LIMIT @max_rows::bigint
 FOR UPDATE OF o SKIP LOCKED;
+
+-- name: SumStoreDays :many
+-- The days that have orders, in Jakarta time. An order that is neither awaiting
+-- payment nor cancelled was paid.
+SELECT (created_at AT TIME ZONE 'Asia/Jakarta')::date AS day, count(*) AS orders, sum(total)::bigint AS revenue
+FROM orders
+WHERE store_id = @store_id AND status NOT IN ('awaiting_payment','cancelled')
+  AND created_at >= @start_at AND created_at < @end_at
+GROUP BY day
+ORDER BY day;
+
+-- name: ListTopProducts :many
+-- Of the orders that SumStoreDays counts.
+SELECT p.id, p.name, p.slug, t.units, t.sales,
+       COALESCE((SELECT m.object_key FROM product_images m WHERE m.product_id = p.id
+                 ORDER BY m.position, m.id LIMIT 1), '')::text AS image_key
+FROM (
+    SELECT v.product_id, sum(i.quantity)::bigint AS units, sum(i.unit_price * i.quantity)::bigint AS sales
+    FROM orders o
+    JOIN order_items i ON i.order_id = o.id
+    JOIN product_variants v ON v.id = i.variant_id
+    WHERE o.store_id = @store_id AND o.status NOT IN ('awaiting_payment','cancelled')
+      AND o.created_at >= @start_at AND o.created_at < @end_at
+    GROUP BY v.product_id
+) t
+JOIN products p ON p.id = t.product_id
+ORDER BY t.sales DESC, t.units DESC, p.id
+LIMIT @max_rows::bigint;
