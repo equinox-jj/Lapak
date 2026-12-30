@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -93,4 +94,47 @@ func getJSON(t *testing.T, url string, v any) {
 	if err := json.NewDecoder(res.Body).Decode(v); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestRunsJobs(t *testing.T) {
+	pool, err := pgxpool.New(t.Context(), os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer pool.Close()
+
+	var checkoutID, userID string
+	err = pool.QueryRow(t.Context(), `
+		WITH u AS (
+			INSERT INTO users (email, full_name) VALUES (gen_random_uuid() || '@example.com', 'Budi') RETURNING id
+		), k AS (
+			INSERT INTO idempotency_keys (user_id, key, request_hash, created_at)
+			SELECT id, unnest(ARRAY['old', 'new']), '', unnest(ARRAY[now() - interval '25 hours', now()]) FROM u
+		)
+		INSERT INTO checkouts (user_id, total, expires_at) SELECT id, 0, now() FROM u RETURNING id, user_id`).
+		Scan(&checkoutID, &userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app := fxtest.New(t, options())
+	app.RequireStart()
+	t.Cleanup(func() { app.RequireStop() })
+
+	var status, keys string
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		err := pool.QueryRow(t.Context(), `SELECT status,
+			(SELECT string_agg(key, ' ') FROM idempotency_keys WHERE user_id = $2::uuid)
+			FROM checkouts WHERE id = $1::uuid`, checkoutID, userID).Scan(&status, &keys)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if status == "expired" && keys == "new" {
+			return
+		}
+	}
+
+	t.Errorf("checkout is %s, keys are %q", status, keys)
 }

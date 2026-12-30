@@ -7,11 +7,15 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/checkout"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/idempotency"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/mailer"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/observability"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/outbox"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/postgres"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/schedule"
 )
 
 func options() fx.Option {
@@ -22,7 +26,12 @@ func options() fx.Option {
 		postgres.Module,
 		mailer.Module,
 		auth.WorkerModule,
+		inventory.WorkerModule,
+		checkout.WorkerModule,
+		idempotency.WorkerModule,
+		fx.Provide(func(s *inventory.Service) checkout.Stock { return s }),
 		outbox.Module,
+		schedule.Module,
 	)
 }
 

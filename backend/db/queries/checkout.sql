@@ -30,8 +30,8 @@ WHERE c.id = @checkout_id;
 
 -- name: LogCheckoutOrders :exec
 -- Records the current status of every order in the checkout (BR-ORD-1).
-INSERT INTO order_status_history (order_id, status, changed_by)
-SELECT id, status, sqlc.narg(changed_by) FROM orders WHERE checkout_id = @checkout_id;
+INSERT INTO order_status_history (order_id, status, changed_by, note)
+SELECT id, status, sqlc.narg(changed_by), sqlc.narg(note) FROM orders WHERE checkout_id = @checkout_id;
 
 -- name: GetCheckout :one
 SELECT id, status, total, expires_at FROM checkouts WHERE id = @id AND user_id = @user_id;
@@ -43,3 +43,25 @@ FROM orders o
 JOIN stores s ON s.id = o.store_id
 WHERE o.checkout_id = @checkout_id
 ORDER BY s.name, s.id;
+
+-- name: LockCheckout :one
+SELECT status FROM checkouts WHERE id = @id AND user_id = @user_id FOR UPDATE;
+
+-- name: LockExpiredCheckout :one
+-- The oldest unpaid checkout whose time is up. Leaves out those that another
+-- worker or request is changing, and those that failed in this run.
+SELECT id, user_id FROM checkouts
+WHERE status = 'pending' AND expires_at <= now() AND id <> ALL(@failed::uuid[])
+ORDER BY expires_at
+LIMIT 1
+FOR UPDATE SKIP LOCKED;
+
+-- name: CloseCheckout :exec
+UPDATE checkouts SET status = @status WHERE id = @id;
+
+-- name: CancelCheckoutOrders :exec
+UPDATE orders SET status = 'cancelled' WHERE checkout_id = @checkout_id AND status = 'awaiting_payment';
+
+-- name: ReleaseReservations :many
+UPDATE stock_reservations SET status = 'released' WHERE checkout_id = @checkout_id AND status = 'active'
+RETURNING variant_id, quantity;

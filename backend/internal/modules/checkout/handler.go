@@ -20,11 +20,12 @@ import (
 
 type Handler struct {
 	service    *Service
+	canceller  *Canceller
 	idempotent *idempotency.Runner
 }
 
-func NewHandler(service *Service, idempotent *idempotency.Runner) *Handler {
-	return &Handler{service: service, idempotent: idempotent}
+func NewHandler(service *Service, canceller *Canceller, idempotent *idempotency.Runner) *Handler {
+	return &Handler{service: service, canceller: canceller, idempotent: idempotent}
 }
 
 func (h *Handler) PreviewCheckout(c *gin.Context) {
@@ -106,6 +107,21 @@ func (h *Handler) GetCheckout(c *gin.Context, id string) {
 	}
 
 	httpx.JSON(c.Writer, http.StatusOK, openapi.CheckoutResponse{Data: checkoutBody(found)})
+}
+
+func (h *Handler) CancelCheckout(c *gin.Context, id string) {
+	checkoutID, err := uuid.Parse(id)
+	if err != nil {
+		httpx.Fail(c, ErrCheckoutNotFound)
+		return
+	}
+
+	if err := h.canceller.Cancel(c.Request.Context(), httpx.CurrentIdentity(c).UserID, checkoutID); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
 }
 
 func checkoutBody(k Checkout) openapi.Checkout {

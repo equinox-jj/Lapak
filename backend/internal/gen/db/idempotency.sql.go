@@ -34,6 +34,18 @@ func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyK
 	return result.RowsAffected(), nil
 }
 
+const deleteOldIdempotencyKeys = `-- name: DeleteOldIdempotencyKeys :execrows
+DELETE FROM idempotency_keys WHERE created_at < now() - interval '24 hours'
+`
+
+func (q *Queries) DeleteOldIdempotencyKeys(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldIdempotencyKeys)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getIdempotentResponse = `-- name: GetIdempotentResponse :one
 SELECT request_hash, status_code, response_body FROM idempotency_keys WHERE user_id = $1 AND key = $2
 `

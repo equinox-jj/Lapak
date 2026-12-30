@@ -31,6 +31,7 @@ type (
 	// Stock is the part of the inventory module that checkout needs.
 	Stock interface {
 		Reserve(ctx context.Context, tx pgx.Tx, items []inventory.Item) error
+		Release(ctx context.Context, tx pgx.Tx, items []inventory.Item) error
 	}
 
 	Service struct {
@@ -78,17 +79,24 @@ func (s *Service) Create(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in In
 		}
 	}
 
-	// The quote did not lock the stock, so this can still find too little.
-	if err := s.stock.Reserve(ctx, tx, items); err != nil {
-		return Checkout{}, err
-	}
-
 	id, err := s.repo.Insert(ctx, tx, userID, address, quote)
 	if err != nil {
 		return Checkout{}, err
 	}
 
-	return s.repo.Checkout(ctx, tx, userID, id)
+	created, err := s.repo.Checkout(ctx, tx, userID, id)
+	if err != nil {
+		return Checkout{}, err
+	}
+
+	// The quote did not lock the stock, so this can still find too little. It
+	// comes last because it makes other buyers of the same items wait until the
+	// transaction ends.
+	if err := s.stock.Reserve(ctx, tx, items); err != nil {
+		return Checkout{}, err
+	}
+
+	return created, nil
 }
 
 // Checkout returns one of the user's checkouts.

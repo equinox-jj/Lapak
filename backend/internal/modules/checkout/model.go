@@ -13,12 +13,29 @@ import (
 var (
 	ErrEmailNotVerified = apperr.New("EMAIL_NOT_VERIFIED", "Verify your email before checking out.")
 	ErrCheckoutNotFound = apperr.New("CHECKOUT_NOT_FOUND", "This checkout does not exist.")
+	ErrNotPending       = apperr.New("INVALID_TRANSITION", "Only an unpaid checkout can be cancelled.")
 	ErrCartEmpty        = apperr.New("CONFLICT", "Your cart is empty.")
 	ErrOwnStore         = apperr.New("ITEM_UNAVAILABLE", "You cannot buy from your own store.")
 	ErrVoucherInvalid   = apperr.New("VOUCHER_INVALID", "This voucher does not exist.")
 )
 
+// Values of checkouts.status that this module sets.
+const (
+	statusPending   = "pending"
+	statusExpired   = "expired"
+	statusCancelled = "cancelled"
+)
+
+// TopicExpired is written when a checkout was not paid in time.
+const TopicExpired = "checkout.expired"
+
 type (
+	// Expired is the payload of TopicExpired.
+	Expired struct {
+		CheckoutID uuid.UUID `json:"checkoutId"`
+		UserID     uuid.UUID `json:"userId"`
+	}
+
 	// Input is what the client chooses. Prices and totals are never taken from
 	// it (BR-PRC-1).
 	Input struct {

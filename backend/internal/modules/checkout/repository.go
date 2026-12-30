@@ -11,6 +11,7 @@ import (
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/db"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
 )
 
 type Repository struct{}
@@ -92,6 +93,71 @@ func (r *Repository) Insert(
 	}
 
 	return id, nil
+}
+
+// Lock returns the status of the user's checkout. No other transaction can change
+// the checkout until this one ends.
+func (r *Repository) Lock(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID) (string, error) {
+	status, err := db.New(tx).LockCheckout(ctx, db.LockCheckoutParams{ID: id, UserID: userID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrCheckoutNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("lock checkout: %w", err)
+	}
+
+	return status, nil
+}
+
+// LockExpired returns an unpaid checkout whose time is up and its user, or zero
+// when there is none besides those to skip.
+func (r *Repository) LockExpired(ctx context.Context, tx pgx.Tx, skip []uuid.UUID) (id, userID uuid.UUID, err error) {
+	row, err := db.New(tx).LockExpiredCheckout(ctx, skip)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, uuid.Nil, nil
+	}
+	if err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("lock expired checkout: %w", err)
+	}
+
+	return row.ID, row.UserID, nil
+}
+
+// End gives a locked checkout its last status and cancels its orders. It returns
+// the units that were still reserved, for the caller to release.
+func (r *Repository) End(
+	ctx context.Context,
+	tx pgx.Tx,
+	id uuid.UUID,
+	status string,
+	changedBy *uuid.UUID,
+	note string,
+) ([]inventory.Item, error) {
+	q := db.New(tx)
+	if err := q.CloseCheckout(ctx, db.CloseCheckoutParams{ID: id, Status: status}); err != nil {
+		return nil, fmt.Errorf("close checkout: %w", err)
+	}
+
+	if err := q.CancelCheckoutOrders(ctx, id); err != nil {
+		return nil, fmt.Errorf("cancel orders: %w", err)
+	}
+
+	err := q.LogCheckoutOrders(ctx, db.LogCheckoutOrdersParams{CheckoutID: id, ChangedBy: changedBy, Note: &note})
+	if err != nil {
+		return nil, fmt.Errorf("log order status: %w", err)
+	}
+
+	rows, err := q.ReleaseReservations(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("release reservations: %w", err)
+	}
+
+	items := make([]inventory.Item, len(rows))
+	for i, row := range rows {
+		items[i] = inventory.Item{VariantID: row.VariantID, Quantity: int(row.Quantity)}
+	}
+
+	return items, nil
 }
 
 // Checkout returns ErrCheckoutNotFound for checkouts of other users too.
