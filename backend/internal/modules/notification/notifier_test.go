@@ -156,6 +156,11 @@ func TestWhoHearsWhat(t *testing.T) {
 			func(w *world) string { return `{"checkoutId":"` + w.Checkout + `","userId":"` + w.Buyer + `"}` },
 			"Your checkout expired because it was not paid in time.", "", "",
 		},
+		"assistant drafted": {
+			newDraftedHandler,
+			func(w *world) string { return `{"checkoutId":"` + w.Checkout + `","userId":"` + w.Buyer + `"}` },
+			"Your assistant prepared a checkout. Review it to order.", "", "",
+		},
 		"processing": {
 			newOrderHandler, func(w *world) string { return w.statusChanged("processing", w.Owner) },
 			"Toko OWNER is preparing your order NUMBER.", "", "",

@@ -178,9 +178,15 @@ func (r *Repository) SetPassword(ctx context.Context, tx pgx.Tx, userID uuid.UUI
 	return nil
 }
 
-func (r *Repository) RevokeUserSessions(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
-	if err := r.queries.WithTx(tx).RevokeUserSessions(ctx, userID); err != nil {
+// RevokeAccess ends every session and agent token of a user.
+func (r *Repository) RevokeAccess(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	q := r.queries.WithTx(tx)
+	if err := q.RevokeUserSessions(ctx, userID); err != nil {
 		return fmt.Errorf("revoke user sessions: %w", err)
+	}
+
+	if err := q.RevokeAgentTokens(ctx, userID); err != nil {
+		return fmt.Errorf("revoke agent tokens: %w", err)
 	}
 
 	return nil

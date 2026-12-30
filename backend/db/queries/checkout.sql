@@ -34,7 +34,7 @@ INSERT INTO order_status_history (order_id, status, changed_by, note)
 SELECT id, status, sqlc.narg(changed_by), sqlc.narg(note) FROM orders WHERE checkout_id = @checkout_id;
 
 -- name: GetCheckout :one
-SELECT id, status, total, expires_at FROM checkouts WHERE id = @id AND user_id = @user_id;
+SELECT id, status, total, expires_at, voucher_code FROM checkouts WHERE id = @id AND user_id = @user_id;
 
 -- name: ListCheckoutOrders :many
 SELECT o.id, o.order_number, o.status, o.shipping_service, o.subtotal, o.shipping_fee, o.discount, o.total,
@@ -67,3 +67,19 @@ UPDATE orders SET status = @status WHERE checkout_id = @checkout_id AND status =
 -- name: CloseReservations :many
 UPDATE stock_reservations SET status = @status WHERE checkout_id = @checkout_id AND status = 'active'
 RETURNING variant_id, quantity;
+
+-- name: SaveDraftCheckout :one
+-- A user has one draft, which this renews (BR-PAY-3). The total is an estimate.
+INSERT INTO checkouts (user_id, status, source, total, voucher_code, expires_at)
+VALUES (@user_id, 'draft', 'agent', @total, sqlc.narg(voucher_code), now() + interval '24 hours')
+ON CONFLICT (user_id) WHERE status = 'draft'
+DO UPDATE SET total = excluded.total, voucher_code = excluded.voucher_code, expires_at = excluded.expires_at
+RETURNING id, expires_at, (xmax = 0)::bool AS is_new;
+
+-- name: ConfirmDraftCheckout :exec
+-- From now on it is like one from InsertCheckout.
+UPDATE checkouts SET status = 'pending', total = @total, voucher_code = NULL, expires_at = now() + interval '15 minutes'
+WHERE id = @id;
+
+-- name: ExpireDraftCheckouts :exec
+UPDATE checkouts SET status = 'expired' WHERE status = 'draft' AND expires_at <= now();

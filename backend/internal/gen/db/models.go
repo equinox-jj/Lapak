@@ -81,13 +81,14 @@ type Category struct {
 }
 
 type Checkout struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	Status    string
-	Source    string
-	Total     int64
-	ExpiresAt time.Time
-	CreatedAt time.Time
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	Status      string
+	Source      string
+	Total       int64
+	ExpiresAt   time.Time
+	CreatedAt   time.Time
+	VoucherCode *string
 }
 
 type Conversation struct {

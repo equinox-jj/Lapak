@@ -10,6 +10,8 @@ info:
 # that is sent must be valid.
 # `x-permission` names the permission it also needs. Under /stores/{storeId} the
 # user must have it for that store; elsewhere only platform roles count.
+# `x-agent-scope` names the scope that lets an agent token use an operation. All
+# others refuse agent tokens, also the public ones.
 security:
   - bearerAuth: []
 paths:
@@ -199,6 +201,53 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         "204": { description: Session ended }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/me/agent-tokens:
+    get:
+      operationId: listAgentTokens
+      summary: "Agent tokens that still work, newest first"
+      tags: [Agent]
+      responses:
+        "200":
+          description: Without the secrets
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentTokensResponse" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createAgentToken
+      summary: Give an AI assistant limited access
+      description: >-
+        The assistant sends the secret as a bearer token, to the MCP server at /mcp or to the operations
+        with an x-agent-scope. Every other operation refuses it with AGENT_FORBIDDEN.
+      tags: [Agent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateAgentTokenRequest" }
+      responses:
+        "201":
+          description: Created. This is the only time the secret is shown.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NewAgentTokenResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/me/agent-tokens/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: revokeAgentToken
+      summary: Stop an agent token at once
+      tags: [Agent]
+      responses:
+        "204": { description: Revoked }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
@@ -785,6 +834,7 @@ paths:
     get:
       operationId: getCart
       summary: The cart with current prices and stock. Empty when there is none.
+      x-agent-scope: cart:write
       tags: [Cart]
       security: [{}, { bearerAuth: [] }]
       parameters:
@@ -803,6 +853,7 @@ paths:
     put:
       operationId: setCartItem
       summary: Add a variant or change its quantity
+      x-agent-scope: cart:write
       description: >-
         Does not reserve stock. Fails with INSUFFICIENT_STOCK when fewer are available, and with
         ITEM_UNAVAILABLE when the variant is not sold or is from the user's own store.
@@ -829,6 +880,7 @@ paths:
     delete:
       operationId: removeCartItem
       summary: Remove a variant. Does nothing when the cart does not have it.
+      x-agent-scope: cart:write
       tags: [Cart]
       security: [{}, { bearerAuth: [] }]
       parameters:
@@ -920,6 +972,32 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/checkouts/draft:
+    post:
+      operationId: draftCheckout
+      summary: Prepare a checkout of the cart for the user to review
+      description: >-
+        Only for agent tokens. Orders nothing and holds no stock. The user has 24 hours to confirm it, and
+        gets a notification. There is one draft per user: drafting again renews it. Fails when a preview would.
+      tags: [Checkout]
+      security: [{ agentToken: [] }]
+      x-agent-scope: checkout:draft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DraftCheckoutRequest" }
+      responses:
+        "201":
+          description: The draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckoutDraftResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/checkouts/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -937,12 +1015,42 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/checkouts/{id}/confirm:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: confirmCheckout
+      summary: Order what an assistant drafted
+      description: >-
+        Works like creating a checkout: it orders what is in the cart now, at current prices, and only this
+        request decides the voucher. A draft that was confirmed, cancelled or is too old gives INVALID_TRANSITION.
+      tags: [Checkout]
+      x-permission: order:create
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckoutRequest" }
+      responses:
+        "200":
+          description: The checkout, ready to pay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckoutResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/checkouts/{id}/cancel:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       operationId: cancelCheckout
-      summary: Cancel an unpaid checkout with all its orders
+      summary: Cancel an unpaid checkout with all its orders, or a draft
       description: Releases the stock. Does nothing when the checkout is already cancelled.
       tags: [Checkout]
       x-permission: order:create
@@ -1229,6 +1337,7 @@ paths:
     get:
       operationId: listProducts
       summary: Search active products of approved stores
+      x-agent-scope: catalog:read
       tags: [Catalog]
       security: []
       parameters:
@@ -1279,6 +1388,7 @@ paths:
     get:
       operationId: getProduct
       summary: An active product of an approved store
+      x-agent-scope: catalog:read
       tags: [Catalog]
       security: []
       responses:
@@ -1841,6 +1951,10 @@ components:
       schema: { type: string }
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    agentToken:
+      type: http
+      scheme: bearer
+      description: The secret of an agent token. It also works on every operation with an x-agent-scope.
   responses:
     RateLimited:
       description: Too many requests
@@ -2583,6 +2697,65 @@ components:
       properties:
         storeId: { type: string, description: UUID of a store in the cart }
         service: { $ref: "#/components/schemas/ShippingService" }
+    AgentScope:
+      type: string
+      enum: ["catalog:read", "cart:write", "checkout:draft"]
+    CreateAgentTokenRequest:
+      type: object
+      required: [name, scopes]
+      properties:
+        name: { type: string, maxLength: 100, description: Which assistant, example: Claude }
+        scopes:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/AgentScope" }
+        expiresInDays: { type: integer, minimum: 1, maximum: 90, default: 30 }
+    AgentTokensResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/AgentToken" }
+    AgentToken:
+      type: object
+      required: [id, name, scopes, expiresAt, createdAt]
+      properties:
+        id: { type: string, description: UUID }
+        name: { type: string }
+        scopes:
+          type: array
+          items: { $ref: "#/components/schemas/AgentScope" }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    NewAgentTokenResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/NewAgentToken" }
+    NewAgentToken:
+      type: object
+      required: [token, secret]
+      properties:
+        token: { $ref: "#/components/schemas/AgentToken" }
+        secret: { type: string, description: Show it once. It cannot be read again. }
+    DraftCheckoutRequest:
+      type: object
+      properties:
+        voucherCode: { type: string }
+    CheckoutDraftResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/CheckoutDraft" }
+    CheckoutDraft:
+      type: object
+      required: [id, reviewUrl, expiresAt, preview]
+      properties:
+        id: { type: string, description: UUID }
+        reviewUrl: { type: string, description: Where the user confirms it in the web app }
+        expiresAt: { type: string, format: date-time }
+        preview: { $ref: "#/components/schemas/CheckoutPreview" }
     CheckoutStatus:
       type: string
       enum: [draft, pending, paid, expired, cancelled]
@@ -2619,8 +2792,8 @@ components:
       type: string
       description: >-
         order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the
-        people of a store.
-      enum: [order_update, store_order, low_stock]
+        people of a store. agent_draft is a checkout that an assistant prepared.
+      enum: [order_update, store_order, low_stock, agent_draft]
     NotificationChannel:
       type: string
       enum: [in_app, email]
@@ -2830,10 +3003,11 @@ components:
         id: { type: string, description: UUID }
         status: { $ref: "#/components/schemas/CheckoutStatus" }
         total: { $ref: "#/components/schemas/Money" }
-        expiresAt: { type: string, format: date-time, description: Until when it can be paid }
+        expiresAt: { type: string, format: date-time, description: "Until when it can be paid, or confirmed for a draft" }
+        voucherCode: { type: string, description: What the assistant chose. Only for a draft. }
         orders:
           type: array
-          description: One per store, by store name
+          description: One per store, by store name. Empty for a draft.
           items: { $ref: "#/components/schemas/CheckoutOrder" }
     PaymentMethod:
       type: string

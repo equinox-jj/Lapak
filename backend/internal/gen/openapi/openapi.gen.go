@@ -30,6 +30,27 @@ func (e AdjustStockRequestReason) Valid() bool {
 	}
 }
 
+// Defines values for AgentScope.
+const (
+	AgentScopeCartWrite     AgentScope = "cart:write"
+	AgentScopeCatalogRead   AgentScope = "catalog:read"
+	AgentScopeCheckoutDraft AgentScope = "checkout:draft"
+)
+
+// Valid indicates whether the value is a known member of the AgentScope enum.
+func (e AgentScope) Valid() bool {
+	switch e {
+	case AgentScopeCartWrite:
+		return true
+	case AgentScopeCatalogRead:
+		return true
+	case AgentScopeCheckoutDraft:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckoutStatus.
 const (
 	CheckoutStatusCancelled CheckoutStatus = "cancelled"
@@ -92,6 +113,7 @@ func (e NotificationChannel) Valid() bool {
 
 // Defines values for NotificationType.
 const (
+	AgentDraft  NotificationType = "agent_draft"
 	LowStock    NotificationType = "low_stock"
 	OrderUpdate NotificationType = "order_update"
 	StoreOrder  NotificationType = "store_order"
@@ -100,6 +122,8 @@ const (
 // Valid indicates whether the value is a known member of the NotificationType enum.
 func (e NotificationType) Valid() bool {
 	switch e {
+	case AgentDraft:
+		return true
 	case LowStock:
 		return true
 	case OrderUpdate:
@@ -454,6 +478,25 @@ type AdminUserResponse struct {
 	Data AdminUser `json:"data"`
 }
 
+// AgentScope defines model for AgentScope.
+type AgentScope string
+
+// AgentToken defines model for AgentToken.
+type AgentToken struct {
+	CreatedAt time.Time `json:"createdAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Id UUID
+	Id     string       `json:"id"`
+	Name   string       `json:"name"`
+	Scopes []AgentScope `json:"scopes"`
+}
+
+// AgentTokensResponse defines model for AgentTokensResponse.
+type AgentTokensResponse struct {
+	Data []AgentToken `json:"data"`
+}
+
 // AssignRoleRequest defines model for AssignRoleRequest.
 type AssignRoleRequest struct {
 	// RoleId UUID
@@ -633,16 +676,36 @@ type CategoryTreeResponse struct {
 
 // Checkout defines model for Checkout.
 type Checkout struct {
-	// ExpiresAt Until when it can be paid
+	// ExpiresAt Until when it can be paid, or confirmed for a draft
 	ExpiresAt time.Time `json:"expiresAt"`
 
 	// Id UUID
 	Id string `json:"id"`
 
-	// Orders One per store, by store name
+	// Orders One per store, by store name. Empty for a draft.
 	Orders []CheckoutOrder `json:"orders"`
 	Status CheckoutStatus  `json:"status"`
 	Total  Money           `json:"total"`
+
+	// VoucherCode What the assistant chose. Only for a draft.
+	VoucherCode *string `json:"voucherCode,omitempty"`
+}
+
+// CheckoutDraft defines model for CheckoutDraft.
+type CheckoutDraft struct {
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Id UUID
+	Id      string          `json:"id"`
+	Preview CheckoutPreview `json:"preview"`
+
+	// ReviewUrl Where the user confirms it in the web app
+	ReviewUrl string `json:"reviewUrl"`
+}
+
+// CheckoutDraftResponse defines model for CheckoutDraftResponse.
+type CheckoutDraftResponse struct {
+	Data CheckoutDraft `json:"data"`
 }
 
 // CheckoutOrder defines model for CheckoutOrder.
@@ -748,6 +811,17 @@ type CreateAddressRequest struct {
 
 	// RecipientName Example: Budi Santoso
 	RecipientName string `json:"recipientName"`
+}
+
+// CreateAgentTokenRequest defines model for CreateAgentTokenRequest.
+type CreateAgentTokenRequest struct {
+	ExpiresInDays *int `json:"expiresInDays,omitempty"`
+
+	// Name Which assistant
+	//
+	// Example: Claude
+	Name   string       `json:"name"`
+	Scopes []AgentScope `json:"scopes"`
 }
 
 // CreateBannerRequest defines model for CreateBannerRequest.
@@ -861,6 +935,11 @@ type CreateVoucherRequest struct {
 	UsageLimit *int `json:"usageLimit,omitempty"`
 }
 
+// DraftCheckoutRequest defines model for DraftCheckoutRequest.
+type DraftCheckoutRequest struct {
+	VoucherCode *string `json:"voucherCode,omitempty"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Code    string `json:"code"`
@@ -913,6 +992,18 @@ type Money struct {
 	Currency string `json:"currency"`
 }
 
+// NewAgentToken defines model for NewAgentToken.
+type NewAgentToken struct {
+	// Secret Show it once. It cannot be read again.
+	Secret string     `json:"secret"`
+	Token  AgentToken `json:"token"`
+}
+
+// NewAgentTokenResponse defines model for NewAgentTokenResponse.
+type NewAgentTokenResponse struct {
+	Data NewAgentToken `json:"data"`
+}
+
 // Notification defines model for Notification.
 type Notification struct {
 	CreatedAt time.Time `json:"createdAt"`
@@ -927,7 +1018,7 @@ type Notification struct {
 	// Title Example: Your order ORD-20261227-0001 was shipped.
 	Title string `json:"title"`
 
-	// Type order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store.
+	// Type order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store. agent_draft is a checkout that an assistant prepared.
 	Type NotificationType `json:"type"`
 }
 
@@ -955,7 +1046,7 @@ type NotificationPreference struct {
 	Channel NotificationChannel `json:"channel"`
 	Enabled bool                `json:"enabled"`
 
-	// Type order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store.
+	// Type order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store. agent_draft is a checkout that an assistant prepared.
 	Type NotificationType `json:"type"`
 }
 
@@ -964,7 +1055,7 @@ type NotificationPreferencesResponse struct {
 	Data []NotificationPreference `json:"data"`
 }
 
-// NotificationType order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store.
+// NotificationType order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store. agent_draft is a checkout that an assistant prepared.
 type NotificationType string
 
 // Order defines model for Order.
@@ -1924,6 +2015,12 @@ type CreateCheckoutParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ConfirmCheckoutParams defines parameters for ConfirmCheckout.
+type ConfirmCheckoutParams struct {
+	// IdempotencyKey A UUID that the client makes for each attempt and sends again when it retries. For 24 hours, the same key and body give the first response again. The same key with another request fails with IDEMPOTENCY_MISMATCH. A request that failed can be corrected and sent with the same key.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // PayCheckoutParams defines parameters for PayCheckout.
 type PayCheckoutParams struct {
 	// IdempotencyKey A UUID that the client makes for each attempt and sends again when it retries. For 24 hours, the same key and body give the first response again. The same key with another request fails with IDEMPOTENCY_MISMATCH. A request that failed can be corrected and sent with the same key.
@@ -2083,8 +2180,14 @@ type MergeCartJSONRequestBody = MergeCartRequest
 // CreateCheckoutJSONRequestBody defines body for CreateCheckout for application/json ContentType.
 type CreateCheckoutJSONRequestBody = CheckoutRequest
 
+// DraftCheckoutJSONRequestBody defines body for DraftCheckout for application/json ContentType.
+type DraftCheckoutJSONRequestBody = DraftCheckoutRequest
+
 // PreviewCheckoutJSONRequestBody defines body for PreviewCheckout for application/json ContentType.
 type PreviewCheckoutJSONRequestBody = CheckoutRequest
+
+// ConfirmCheckoutJSONRequestBody defines body for ConfirmCheckout for application/json ContentType.
+type ConfirmCheckoutJSONRequestBody = CheckoutRequest
 
 // PayCheckoutJSONRequestBody defines body for PayCheckout for application/json ContentType.
 type PayCheckoutJSONRequestBody = PayCheckoutRequest
@@ -2097,6 +2200,9 @@ type CreateAddressJSONRequestBody = CreateAddressRequest
 
 // UpdateAddressJSONRequestBody defines body for UpdateAddress for application/json ContentType.
 type UpdateAddressJSONRequestBody = UpdateAddressRequest
+
+// CreateAgentTokenJSONRequestBody defines body for CreateAgentToken for application/json ContentType.
+type CreateAgentTokenJSONRequestBody = CreateAgentTokenRequest
 
 // SetNotificationPreferenceJSONRequestBody defines body for SetNotificationPreference for application/json ContentType.
 type SetNotificationPreferenceJSONRequestBody = NotificationPreference
@@ -2271,15 +2377,21 @@ type ServerInterface interface {
 	// CreateCheckout Order everything in the cart
 	// (POST /v1/checkouts)
 	CreateCheckout(c *gin.Context, params CreateCheckoutParams)
+	// DraftCheckout Prepare a checkout of the cart for the user to review
+	// (POST /v1/checkouts/draft)
+	DraftCheckout(c *gin.Context)
 	// PreviewCheckout What a checkout of the cart would cost, with the shipping options of each store
 	// (POST /v1/checkouts/preview)
 	PreviewCheckout(c *gin.Context)
 	// GetCheckout One of the user's checkouts with its orders
 	// (GET /v1/checkouts/{id})
 	GetCheckout(c *gin.Context, id string)
-	// CancelCheckout Cancel an unpaid checkout with all its orders
+	// CancelCheckout Cancel an unpaid checkout with all its orders, or a draft
 	// (POST /v1/checkouts/{id}/cancel)
 	CancelCheckout(c *gin.Context, id string)
+	// ConfirmCheckout Order what an assistant drafted
+	// (POST /v1/checkouts/{id}/confirm)
+	ConfirmCheckout(c *gin.Context, id string, params ConfirmCheckoutParams)
 	// PayCheckout Start paying for a checkout
 	// (POST /v1/checkouts/{id}/pay)
 	PayCheckout(c *gin.Context, id string, params PayCheckoutParams)
@@ -2301,6 +2413,15 @@ type ServerInterface interface {
 	// UpdateAddress Change an address. Fields that are left out stay the same.
 	// (PATCH /v1/me/addresses/{id})
 	UpdateAddress(c *gin.Context, id string)
+	// ListAgentTokens Agent tokens that still work, newest first
+	// (GET /v1/me/agent-tokens)
+	ListAgentTokens(c *gin.Context)
+	// CreateAgentToken Give an AI assistant limited access
+	// (POST /v1/me/agent-tokens)
+	CreateAgentToken(c *gin.Context)
+	// RevokeAgentToken Stop an agent token at once
+	// (DELETE /v1/me/agent-tokens/{id})
+	RevokeAgentToken(c *gin.Context, id string)
 	// ListNotificationPreferences Every type of notification on every channel. All are on until the user turns them off.
 	// (GET /v1/me/notification-preferences)
 	ListNotificationPreferences(c *gin.Context)
@@ -3448,6 +3569,19 @@ func (siw *ServerInterfaceWrapper) CreateCheckout(c *gin.Context) {
 	siw.Handler.CreateCheckout(c, params)
 }
 
+// DraftCheckout operation middleware
+func (siw *ServerInterfaceWrapper) DraftCheckout(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DraftCheckout(c)
+}
+
 // PreviewCheckout operation middleware
 func (siw *ServerInterfaceWrapper) PreviewCheckout(c *gin.Context) {
 
@@ -3509,6 +3643,58 @@ func (siw *ServerInterfaceWrapper) CancelCheckout(c *gin.Context) {
 	}
 
 	siw.Handler.CancelCheckout(c, id)
+}
+
+// ConfirmCheckout operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmCheckout(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ConfirmCheckoutParams
+
+	headers := c.Request.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandler(c, fmt.Errorf("Expected one value for Idempotency-Key, got %d", n), http.StatusBadRequest)
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter Idempotency-Key: %w", err), http.StatusBadRequest)
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		siw.ErrorHandler(c, fmt.Errorf("Header parameter Idempotency-Key is required, but not found"), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ConfirmCheckout(c, id, params)
 }
 
 // PayCheckout operation middleware
@@ -3663,6 +3849,57 @@ func (siw *ServerInterfaceWrapper) UpdateAddress(c *gin.Context) {
 	}
 
 	siw.Handler.UpdateAddress(c, id)
+}
+
+// ListAgentTokens operation middleware
+func (siw *ServerInterfaceWrapper) ListAgentTokens(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListAgentTokens(c)
+}
+
+// CreateAgentToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateAgentToken(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateAgentToken(c)
+}
+
+// RevokeAgentToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeAgentToken(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RevokeAgentToken(c, id)
 }
 
 // ListNotificationPreferences operation middleware
@@ -4974,6 +5211,9 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/v1/me", wrapper.UpdateMe)
 	router.GET(options.BaseURL+"/v1/me/sessions", wrapper.ListSessions)
 	router.DELETE(options.BaseURL+"/v1/me/sessions/:id", wrapper.RevokeSession)
+	router.GET(options.BaseURL+"/v1/me/agent-tokens", wrapper.ListAgentTokens)
+	router.POST(options.BaseURL+"/v1/me/agent-tokens", wrapper.CreateAgentToken)
+	router.DELETE(options.BaseURL+"/v1/me/agent-tokens/:id", wrapper.RevokeAgentToken)
 	router.GET(options.BaseURL+"/v1/me/addresses", wrapper.ListAddresses)
 	router.POST(options.BaseURL+"/v1/me/addresses", wrapper.CreateAddress)
 	router.DELETE(options.BaseURL+"/v1/me/addresses/:id", wrapper.DeleteAddress)
@@ -5006,7 +5246,9 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/cart/merge", wrapper.MergeCart)
 	router.POST(options.BaseURL+"/v1/checkouts/preview", wrapper.PreviewCheckout)
 	router.POST(options.BaseURL+"/v1/checkouts", wrapper.CreateCheckout)
+	router.POST(options.BaseURL+"/v1/checkouts/draft", wrapper.DraftCheckout)
 	router.GET(options.BaseURL+"/v1/checkouts/:id", wrapper.GetCheckout)
+	router.POST(options.BaseURL+"/v1/checkouts/:id/confirm", wrapper.ConfirmCheckout)
 	router.POST(options.BaseURL+"/v1/checkouts/:id/cancel", wrapper.CancelCheckout)
 	router.POST(options.BaseURL+"/v1/checkouts/:id/pay", wrapper.PayCheckout)
 	router.POST(options.BaseURL+"/v1/webhooks/payments/:provider", wrapper.ReceivePaymentWebhook)

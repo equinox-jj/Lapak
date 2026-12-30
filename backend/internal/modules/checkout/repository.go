@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/db"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
@@ -28,15 +29,75 @@ type shippingAddress struct {
 	PostalCode    string `json:"postalCode"`
 }
 
-// Insert adds the checkout, its orders with their items and history, and the
-// reservations. It returns the ID of the checkout.
-func (r *Repository) Insert(
+// Insert adds a pending checkout without orders.
+func (r *Repository) Insert(ctx context.Context, tx pgx.Tx, userID uuid.UUID, total int64) (uuid.UUID, error) {
+	id, err := db.New(tx).InsertCheckout(ctx, db.InsertCheckoutParams{UserID: userID, Total: total})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("insert checkout: %w", err)
+	}
+
+	return id, nil
+}
+
+// SaveDraft adds the user's draft, or renews the one they have. It reports whether
+// the draft is new.
+func (r *Repository) SaveDraft(
 	ctx context.Context,
 	tx pgx.Tx,
 	userID uuid.UUID,
+	quote Quote,
+	voucherCode string,
+) (Draft, bool, error) {
+	params := db.SaveDraftCheckoutParams{UserID: userID, Total: quote.Total()}
+	if voucherCode != "" {
+		params.VoucherCode = &voucherCode
+	}
+
+	row, err := db.New(tx).SaveDraftCheckout(ctx, params)
+	if err != nil {
+		return Draft{}, false, fmt.Errorf("save draft checkout: %w", err)
+	}
+
+	return Draft{ID: row.ID, ExpiresAt: row.ExpiresAt, Quote: quote}, row.IsNew, nil
+}
+
+// ConfirmDraft makes a locked draft pending.
+func (r *Repository) ConfirmDraft(ctx context.Context, tx pgx.Tx, id uuid.UUID, total int64) error {
+	err := db.New(tx).ConfirmDraftCheckout(ctx, db.ConfirmDraftCheckoutParams{ID: id, Total: total})
+	if err != nil {
+		return fmt.Errorf("confirm draft checkout: %w", err)
+	}
+
+	return nil
+}
+
+// CancelDraft ends a locked draft, which has nothing to give back.
+func (r *Repository) CancelDraft(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	err := db.New(tx).CloseCheckout(ctx, db.CloseCheckoutParams{ID: id, Status: statusCancelled})
+	if err != nil {
+		return fmt.Errorf("cancel draft checkout: %w", err)
+	}
+
+	return nil
+}
+
+func (r *Repository) ExpireDrafts(ctx context.Context, pool *pgxpool.Pool) error {
+	if err := db.New(pool).ExpireDraftCheckouts(ctx); err != nil {
+		return fmt.Errorf("expire draft checkouts: %w", err)
+	}
+
+	return nil
+}
+
+// InsertOrders adds the orders of a pending checkout, with their items, history and
+// reservations.
+func (r *Repository) InsertOrders(
+	ctx context.Context,
+	tx pgx.Tx,
+	userID, id uuid.UUID,
 	address auth.Address,
 	quote Quote,
-) (uuid.UUID, error) {
+) error {
 	addressJSON, err := json.Marshal(shippingAddress{
 		RecipientName: address.RecipientName,
 		Phone:         address.Phone,
@@ -46,15 +107,10 @@ func (r *Repository) Insert(
 		PostalCode:    address.PostalCode,
 	})
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("encode shipping address: %w", err)
+		return fmt.Errorf("encode shipping address: %w", err)
 	}
 
 	q := db.New(tx)
-	id, err := q.InsertCheckout(ctx, db.InsertCheckoutParams{UserID: userID, Total: quote.Total()})
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("insert checkout: %w", err)
-	}
-
 	var items db.InsertOrderItemsParams
 	for _, s := range quote.Stores {
 		orderID, err := q.InsertOrder(ctx, db.InsertOrderParams{
@@ -68,7 +124,7 @@ func (r *Repository) Insert(
 			Total:           s.Total(),
 		})
 		if err != nil {
-			return uuid.Nil, fmt.Errorf("insert order: %w", err)
+			return fmt.Errorf("insert order: %w", err)
 		}
 
 		for _, item := range s.Items {
@@ -81,19 +137,19 @@ func (r *Repository) Insert(
 	}
 
 	if err := q.InsertOrderItems(ctx, items); err != nil {
-		return uuid.Nil, fmt.Errorf("insert order items: %w", err)
+		return fmt.Errorf("insert order items: %w", err)
 	}
 
 	if err := q.InsertStockReservations(ctx, id); err != nil {
-		return uuid.Nil, fmt.Errorf("insert stock reservations: %w", err)
+		return fmt.Errorf("insert stock reservations: %w", err)
 	}
 
 	err = q.LogCheckoutOrders(ctx, db.LogCheckoutOrdersParams{CheckoutID: id, ChangedBy: &userID})
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("log order status: %w", err)
+		return fmt.Errorf("log order status: %w", err)
 	}
 
-	return id, nil
+	return nil
 }
 
 // Lock returns the user's checkout. No other transaction can change it until this
@@ -185,6 +241,10 @@ func (r *Repository) Checkout(ctx context.Context, tx pgx.Tx, userID, id uuid.UU
 		ExpiresAt: row.ExpiresAt,
 		Orders:    make([]Order, len(orders)),
 	}
+	if row.VoucherCode != nil {
+		c.VoucherCode = *row.VoucherCode
+	}
+
 	for i, o := range orders {
 		c.Orders[i] = Order{
 			ID:              o.ID,

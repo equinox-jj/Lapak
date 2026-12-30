@@ -19,6 +19,7 @@ func TestRoutesMatchContract(t *testing.T) {
 	type operation struct {
 		Security   *[]map[string]any
 		Permission string `yaml:"x-permission"`
+		Scope      string `yaml:"x-agent-scope"`
 	}
 
 	var spec struct {
@@ -38,6 +39,7 @@ func TestRoutesMatchContract(t *testing.T) {
 	}
 
 	public, guest, permissions := map[string]bool{}, map[string]bool{}, map[string]string{}
+	agentOnly, scopes := map[string]bool{}, map[string]string{}
 	for path, item := range spec.Paths {
 		for method, op := range map[string]*operation{
 			"GET":    item.Get,
@@ -57,7 +59,13 @@ func TestRoutesMatchContract(t *testing.T) {
 					public[route] = true
 				} else if slices.ContainsFunc(*op.Security, func(s map[string]any) bool { return len(s) == 0 }) {
 					guest[route] = true
+				} else if _, ok := (*op.Security)[0]["agentToken"]; ok {
+					agentOnly[route] = true
 				}
+			}
+
+			if op.Scope != "" {
+				scopes[route] = op.Scope
 			}
 
 			if op.Permission != "" {
@@ -75,6 +83,14 @@ func TestRoutesMatchContract(t *testing.T) {
 
 	if !maps.Equal(guestRoutes, guest) {
 		t.Errorf("guestRoutes is %v, the contract has %v", guestRoutes, guest)
+	}
+
+	if !maps.Equal(agentRoutes, scopes) {
+		t.Errorf("agentRoutes is %v, the contract has %v", agentRoutes, scopes)
+	}
+
+	if !maps.Equal(agentOnlyRoutes, agentOnly) {
+		t.Errorf("agentOnlyRoutes is %v, the contract has %v", agentOnlyRoutes, agentOnly)
 	}
 
 	if !maps.Equal(routePermissions, permissions) {

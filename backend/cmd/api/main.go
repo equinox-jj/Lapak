@@ -12,6 +12,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/access"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/admin"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/agent"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/cart"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/catalog"
@@ -48,6 +49,7 @@ type (
 	NotificationHandler = notification.Handler
 	ReviewHandler       = review.Handler
 	VoucherHandler      = voucher.Handler
+	AgentHandler        = agent.Handler
 
 	// server is every endpoint in the contract. Embed each module's *Handler
 	// here; the build fails while an operation in openapi.yaml has no
@@ -68,6 +70,7 @@ type (
 		*NotificationHandler
 		*ReviewHandler
 		*VoucherHandler
+		*AgentHandler
 	}
 )
 
@@ -104,12 +107,28 @@ var (
 		"DELETE /v1/cart/items/:variantId": true,
 	}
 
+	// agentRoutes are the only ones that agent tokens can use, each with the scope
+	// it needs. Keep them in step with `x-agent-scope` in openapi.yaml.
+	agentRoutes = map[string]string{
+		"GET /v1/products":                 "catalog:read",
+		"GET /v1/products/:slug":           "catalog:read",
+		"GET /v1/cart":                     "cart:write",
+		"PUT /v1/cart/items/:variantId":    "cart:write",
+		"DELETE /v1/cart/items/:variantId": "cart:write",
+		"POST /v1/checkouts/draft":         "checkout:draft",
+	}
+
+	// agentOnlyRoutes refuse people. Keep them in step with
+	// `security: [{ agentToken: [] }]` in openapi.yaml.
+	agentOnlyRoutes = map[string]bool{"POST /v1/checkouts/draft": true}
+
 	// routePermissions are needed besides an access token. Keep them in step with
 	// `x-permission` in openapi.yaml, which the generator ignores.
 	routePermissions = map[string]string{
 		"POST /v1/checkouts":                                   "order:create",
 		"GET /v1/checkouts/:id":                                "order:read_own",
 		"POST /v1/checkouts/:id/cancel":                        "order:create",
+		"POST /v1/checkouts/:id/confirm":                       "order:create",
 		"POST /v1/checkouts/:id/pay":                           "order:create",
 		"POST /v1/checkouts/preview":                           "order:create",
 		"GET /v1/orders":                                       "order:read_own",
@@ -166,12 +185,22 @@ var (
 // guard refuses requests without the access their route needs.
 func (s server) guard(c *gin.Context) {
 	route := c.Request.Method + " " + c.FullPath()
+	if agent.HasToken(c) {
+		s.AuthenticateAgent(c, agentRoutes[route])
+		return
+	}
+
 	if publicRoutes[route] || guestRoutes[route] && c.GetHeader("Authorization") == "" {
 		return
 	}
 
 	s.Authenticate(c)
 	if c.IsAborted() {
+		return
+	}
+
+	if agentOnlyRoutes[route] {
+		httpx.Fail(c, access.ErrForbidden)
 		return
 	}
 
@@ -204,6 +233,7 @@ func options() fx.Option {
 		notification.Module,
 		review.Module,
 		voucher.Module,
+		agent.Module,
 		fx.Provide(
 			func(s *auth.Service) access.Accounts { return s },
 			func(s *auth.Service) store.Accounts { return s },
@@ -222,8 +252,12 @@ func options() fx.Option {
 			func(s *inventory.Service) order.Stock { return s },
 			func(s *catalog.Service) review.Products { return s },
 			func(s *order.Service) review.Orders { return s },
+			func(r *gin.Engine) agent.API { return r },
 		),
 		fx.Invoke(func(r *gin.Engine, s server) {
+			// Not in the contract, because MCP has its own.
+			r.Any("/mcp", s.ServeMCP)
+
 			openapi.RegisterHandlersWithOptions(r, s, openapi.GinServerOptions{
 				Middlewares: []openapi.MiddlewareFunc{s.guard},
 

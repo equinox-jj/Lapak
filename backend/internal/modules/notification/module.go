@@ -17,6 +17,7 @@ var (
 		newNotifier,
 		outbox.AsHandler(newPaidHandler),
 		outbox.AsHandler(newExpiredHandler),
+		outbox.AsHandler(newDraftedHandler),
 		outbox.AsHandler(newOrderHandler),
 		outbox.AsHandler(newLowStockHandler),
 		outbox.AsHandler(newEmailHandler),

@@ -148,6 +148,22 @@ func newExpiredHandler(n *notifier) outbox.Handler {
 	})
 }
 
+func newDraftedHandler(n *notifier) outbox.Handler {
+	return handle(n, checkout.TopicDrafted, func(
+		_ context.Context,
+		_ pgx.Tx,
+		event checkout.Event,
+	) ([]message, error) {
+		return []message{{
+			To:    []uuid.UUID{event.UserID},
+			Type:  AgentDraft,
+			Title: "Your assistant prepared a checkout. Review it to order.",
+			Data:  Data{CheckoutID: &event.CheckoutID},
+			Path:  "/checkout/" + event.CheckoutID.String() + "/review",
+		}}, nil
+	})
+}
+
 func newOrderHandler(n *notifier) outbox.Handler {
 	return handle(n, order.TopicStatusChanged, func(
 		ctx context.Context,
