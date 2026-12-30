@@ -1,0 +1,29 @@
+# On top of docker-compose.yml, for `make load-test`. It is a project of its own, so
+# it never touches the development data. Everything that would run on the server
+# shares 2 cores and about 4 GB; k6 has other cores, so that it does not slow
+# them down. No ports are published.
+name: lapak-load
+
+x-server: &server
+  cpuset: "0,1"
+  ports: !reset []
+
+services:
+  api: { <<: *server, mem_limit: 512m }
+  worker: { <<: *server, mem_limit: 256m }
+  payments: { <<: *server, mem_limit: 128m }
+  redis: { <<: *server, mem_limit: 256m }
+  mail: { <<: *server, mem_limit: 256m }
+  storage: { <<: *server, mem_limit: 512m }
+  postgres:
+    <<: *server
+    mem_limit: 2g
+    volumes: ["./loadtest/seed.sql:/seed.sql:ro"]
+
+  k6:
+    image: grafana/k6:1.4.0
+    profiles: [k6]
+    cpuset: "2-5"
+    environment: { DURATION: "${DURATION:-20s}", PAUSE: "${PAUSE:-1}" }
+    volumes: ["./loadtest/load.js:/load.js:ro"]
+    command: ["run", "--quiet", "/load.js"]

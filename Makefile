@@ -8,7 +8,7 @@ OAPI  := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
 .PHONY: up down migrate migrate-down \
 	generate generate-backend generate-web generate-mobile \
 	lint lint-backend lint-web lint-mobile \
-	test test-backend test-web test-mobile test-integration
+	test test-backend test-web test-mobile test-integration load-test
 
 .env:
 	cp .env.example .env
@@ -56,3 +56,13 @@ test-integration: ## Needs postgres, redis and storage from docker compose
 	cd backend && export DATABASE_URL="$$TEST_DATABASE_URL" STORAGE_BUCKET=lapak-test && \
 		$(GOOSE) up && $(GOOSE) reset && $(GOOSE) up && \
 		go test -race -tags integration -count=1 ./...
+
+LOAD := docker compose --env-file .env.example -f docker-compose.yml -f loadtest/compose.yml
+
+# About 2 minutes. Has its own containers and data, and removes them. PAUSE=0 lets
+# users go on without waiting, DURATION=60s makes each of the three phases longer.
+load-test:
+	$(LOAD) down -v
+	$(LOAD) up --build -d --wait api worker payments
+	$(LOAD) exec -T postgres sh -c 'psql -q -U $$POSTGRES_USER -d $$POSTGRES_DB -f /seed.sql'
+	$(LOAD) run --rm k6; status=$$?; $(LOAD) down -v; exit $$status

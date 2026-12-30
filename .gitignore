@@ -3,3 +3,4 @@
 .env.local
 docs/
 /CLAUDE.md
+/.claude/
