@@ -166,6 +166,45 @@ type AuditLogsResponse struct {
 	Pagination Pagination `json:"pagination"`
 }
 
+// Category defines model for Category.
+type Category struct {
+	// Id UUID
+	Id   string `json:"id"`
+	Name string `json:"name"`
+
+	// ParentId UUID. Omitted at the top level.
+	ParentId *string `json:"parentId,omitempty"`
+
+	// Slug Never changes
+	//
+	// Example: men-shoes
+	Slug string `json:"slug"`
+}
+
+// CategoryNode defines model for CategoryNode.
+type CategoryNode struct {
+	Children []CategoryNode `json:"children"`
+
+	// Id UUID
+	Id   string `json:"id"`
+	Name string `json:"name"`
+
+	// Slug Never changes
+	//
+	// Example: men-shoes
+	Slug string `json:"slug"`
+}
+
+// CategoryResponse defines model for CategoryResponse.
+type CategoryResponse struct {
+	Data Category `json:"data"`
+}
+
+// CategoryTreeResponse defines model for CategoryTreeResponse.
+type CategoryTreeResponse struct {
+	Data []CategoryNode `json:"data"`
+}
+
 // CreateAddressRequest defines model for CreateAddressRequest.
 type CreateAddressRequest struct {
 	// City Example: Bandung
@@ -193,6 +232,17 @@ type CreateAddressRequest struct {
 
 	// RecipientName Example: Budi Santoso
 	RecipientName string `json:"recipientName"`
+}
+
+// CreateCategoryRequest defines model for CreateCategoryRequest.
+type CreateCategoryRequest struct {
+	// Name Unique within the parent
+	//
+	// Example: Shoes
+	Name string `json:"name"`
+
+	// ParentId UUID. Empty or left out for the top level.
+	ParentId *string `json:"parentId,omitempty"`
 }
 
 // CreateRoleRequest defines model for CreateRoleRequest.
@@ -491,6 +541,14 @@ type UpdateAddressRequest struct {
 	RecipientName *string `json:"recipientName,omitempty"`
 }
 
+// UpdateCategoryRequest defines model for UpdateCategoryRequest.
+type UpdateCategoryRequest struct {
+	Name *string `json:"name,omitempty"`
+
+	// ParentId UUID. Empty moves it to the top level.
+	ParentId *string `json:"parentId,omitempty"`
+}
+
 // UpdateMeRequest defines model for UpdateMeRequest.
 type UpdateMeRequest struct {
 	// AvatarUrl An https URL. Empty removes it.
@@ -581,6 +639,12 @@ type ListStoresParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// CreateCategoryJSONRequestBody defines body for CreateCategory for application/json ContentType.
+type CreateCategoryJSONRequestBody = CreateCategoryRequest
+
+// UpdateCategoryJSONRequestBody defines body for UpdateCategory for application/json ContentType.
+type UpdateCategoryJSONRequestBody = UpdateCategoryRequest
+
 // CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
 type CreateRoleJSONRequestBody = CreateRoleRequest
 
@@ -637,6 +701,15 @@ type ServerInterface interface {
 	// ListAuditLogs Admin actions, newest first
 	// (GET /v1/admin/audit-logs)
 	ListAuditLogs(c *gin.Context, params ListAuditLogsParams)
+	// CreateCategory Add a category
+	// (POST /v1/admin/categories)
+	CreateCategory(c *gin.Context)
+	// DeleteCategory Delete a category. One with subcategories or products is refused.
+	// (DELETE /v1/admin/categories/{id})
+	DeleteCategory(c *gin.Context, id string)
+	// UpdateCategory Rename or move a category. Fields that are left out stay the same.
+	// (PATCH /v1/admin/categories/{id})
+	UpdateCategory(c *gin.Context, id string)
 	// ListPermissions Every permission a role can have
 	// (GET /v1/admin/permissions)
 	ListPermissions(c *gin.Context)
@@ -688,6 +761,9 @@ type ServerInterface interface {
 	// VerifyEmail Confirm an email address with the token from the verification email
 	// (POST /v1/auth/verify-email)
 	VerifyEmail(c *gin.Context)
+	// ListCategories Every category as a tree, by name
+	// (GET /v1/categories)
+	ListCategories(c *gin.Context)
 	// GetMe The signed-in user, with their roles and permissions
 	// (GET /v1/me)
 	GetMe(c *gin.Context)
@@ -810,6 +886,69 @@ func (siw *ServerInterfaceWrapper) ListAuditLogs(c *gin.Context) {
 	}
 
 	siw.Handler.ListAuditLogs(c, params)
+}
+
+// CreateCategory operation middleware
+func (siw *ServerInterfaceWrapper) CreateCategory(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateCategory(c)
+}
+
+// DeleteCategory operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCategory(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteCategory(c, id)
+}
+
+// UpdateCategory operation middleware
+func (siw *ServerInterfaceWrapper) UpdateCategory(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateCategory(c, id)
 }
 
 // ListPermissions operation middleware
@@ -1153,6 +1292,19 @@ func (siw *ServerInterfaceWrapper) VerifyEmail(c *gin.Context) {
 	siw.Handler.VerifyEmail(c)
 }
 
+// ListCategories operation middleware
+func (siw *ServerInterfaceWrapper) ListCategories(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListCategories(c)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(c *gin.Context) {
 
@@ -1417,6 +1569,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/v1/stores/mine", wrapper.ListMyStores)
 	router.PATCH(options.BaseURL+"/v1/stores/:storeId", wrapper.UpdateStore)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/resubmit", wrapper.ResubmitStore)
+	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/admin/permissions", wrapper.ListPermissions)
 	router.GET(options.BaseURL+"/v1/admin/roles", wrapper.ListRoles)
 	router.POST(options.BaseURL+"/v1/admin/roles", wrapper.CreateRole)
@@ -1427,5 +1580,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.DELETE(options.BaseURL+"/v1/admin/users/:id/roles/:assignmentId", wrapper.RemoveRole)
 	router.GET(options.BaseURL+"/v1/admin/stores", wrapper.ListStores)
 	router.POST(options.BaseURL+"/v1/admin/stores/:id/:action", wrapper.ReviewStore)
+	router.POST(options.BaseURL+"/v1/admin/categories", wrapper.CreateCategory)
+	router.DELETE(options.BaseURL+"/v1/admin/categories/:id", wrapper.DeleteCategory)
+	router.PATCH(options.BaseURL+"/v1/admin/categories/:id", wrapper.UpdateCategory)
 	router.GET(options.BaseURL+"/v1/admin/audit-logs", wrapper.ListAuditLogs)
 }

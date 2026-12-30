@@ -13,6 +13,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/access"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/admin"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/catalog"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/store"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/httpserver"
@@ -24,10 +25,11 @@ import (
 
 type (
 	// Handlers are embedded in server under their own names.
-	AuthHandler   = auth.Handler
-	AccessHandler = access.Handler
-	AdminHandler  = admin.Handler
-	StoreHandler  = store.Handler
+	AuthHandler    = auth.Handler
+	AccessHandler  = access.Handler
+	AdminHandler   = admin.Handler
+	StoreHandler   = store.Handler
+	CatalogHandler = catalog.Handler
 
 	// server is every endpoint in the contract. Embed each module's *Handler
 	// here; the build fails while an operation in openapi.yaml has no
@@ -39,6 +41,7 @@ type (
 		*AccessHandler
 		*AdminHandler
 		*StoreHandler
+		*CatalogHandler
 	}
 )
 
@@ -54,6 +57,7 @@ var (
 		"POST /v1/auth/refresh":         true,
 		"POST /v1/auth/forgot-password": true,
 		"POST /v1/auth/reset-password":  true,
+		"GET /v1/categories":            true,
 	}
 
 	// routePermissions are needed besides an access token. Keep them in step with
@@ -69,6 +73,9 @@ var (
 		"DELETE /v1/admin/users/:id/roles/:assignmentId": "role:manage",
 		"GET /v1/admin/stores":                           "store:approve",
 		"POST /v1/admin/stores/:id/:action":              "store:approve",
+		"POST /v1/admin/categories":                      "category:manage",
+		"PATCH /v1/admin/categories/:id":                 "category:manage",
+		"DELETE /v1/admin/categories/:id":                "category:manage",
 		"GET /v1/admin/audit-logs":                       "audit:read",
 	}
 )
@@ -103,6 +110,7 @@ func options() fx.Option {
 		access.Module,
 		admin.Module,
 		store.Module,
+		catalog.Module,
 		fx.Provide(
 			func(s *auth.Service) access.Accounts { return s },
 			func(s *auth.Service) store.Accounts { return s },

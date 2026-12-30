@@ -350,6 +350,18 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/categories:
+    get:
+      operationId: listCategories
+      summary: Every category as a tree, by name
+      tags: [Catalog]
+      security: []
+      responses:
+        "200":
+          description: The top level, with the rest inside
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryTreeResponse" }
   /v1/admin/permissions:
     get:
       operationId: listPermissions
@@ -546,6 +558,65 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/categories:
+    post:
+      operationId: createCategory
+      summary: Add a category
+      tags: [Admin]
+      x-permission: category:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateCategoryRequest" }
+      responses:
+        "201":
+          description: Category added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/categories/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateCategory
+      summary: Rename or move a category. Fields that are left out stay the same.
+      tags: [Admin]
+      x-permission: category:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateCategoryRequest" }
+      responses:
+        "200":
+          description: The changed category
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteCategory
+      summary: Delete a category. One with subcategories or products is refused.
+      tags: [Admin]
+      x-permission: category:manage
+      responses:
+        "204": { description: Category deleted }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /v1/admin/audit-logs:
     get:
       operationId: listAuditLogs
@@ -939,6 +1010,47 @@ components:
       type: object
       properties:
         reason: { type: string, maxLength: 500, description: Required to reject or suspend. The owner can read it. }
+    CreateCategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, description: Unique within the parent, example: Shoes }
+        parentId: { type: string, description: UUID. Empty or left out for the top level. }
+    UpdateCategoryRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        parentId: { type: string, description: UUID. Empty moves it to the top level. }
+    CategoryResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Category" }
+    CategoryTreeResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/CategoryNode" }
+    Category:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: string, description: UUID }
+        parentId: { type: string, description: UUID. Omitted at the top level. }
+        name: { type: string }
+        slug: { type: string, description: Never changes, example: men-shoes }
+    CategoryNode:
+      type: object
+      required: [id, name, slug, children]
+      properties:
+        id: { type: string, description: UUID }
+        name: { type: string }
+        slug: { type: string, description: Never changes, example: men-shoes }
+        children:
+          type: array
+          items: { $ref: "#/components/schemas/CategoryNode" }
     Pagination:
       type: object
       required: [limit, hasMore]
