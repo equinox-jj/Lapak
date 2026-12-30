@@ -1,0 +1,48 @@
+-- name: InsertProduct :one
+-- Returns no row when the slug is taken.
+INSERT INTO products (store_id, category_id, name, slug, description)
+VALUES (@store_id, @category_id, @name, @slug, @description)
+ON CONFLICT (slug) DO NOTHING
+RETURNING id, category_id, name, slug, description, status, created_at, updated_at;
+
+-- name: LockProduct :one
+-- Changes to a product and its variants take turns.
+SELECT id, category_id, name, slug, description, status, created_at, updated_at
+FROM products
+WHERE id = @id AND store_id = @store_id
+FOR UPDATE;
+
+-- name: ListStoreProducts :many
+-- Newest first. The cursor is the last product of the previous page.
+SELECT p.id, p.category_id, p.name, p.slug, p.description, p.status, p.created_at, p.updated_at
+FROM products p
+WHERE p.store_id = @store_id
+  AND (sqlc.narg(status)::text IS NULL OR p.status = sqlc.narg(status))
+  AND (sqlc.narg(before_id)::uuid IS NULL
+       OR (p.created_at, p.id) < (SELECT b.created_at, b.id FROM products b WHERE b.id = sqlc.narg(before_id)))
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT @max_rows::bigint;
+
+-- name: UpdateProduct :one
+UPDATE products
+SET category_id = @category_id, name = @name, description = @description, status = @status, updated_at = now()
+WHERE id = @id
+RETURNING updated_at;
+
+-- name: ListVariants :many
+SELECT * FROM product_variants WHERE product_id = ANY(@product_ids::uuid[]) ORDER BY sku;
+
+-- name: ListImages :many
+SELECT * FROM product_images WHERE product_id = ANY(@product_ids::uuid[]) ORDER BY position, id;
+
+-- name: InsertVariant :one
+INSERT INTO product_variants (product_id, sku, attributes, price, weight_grams)
+VALUES (@product_id, @sku, @attributes, @price, @weight_grams)
+RETURNING *;
+
+-- name: GetVariantProduct :one
+SELECT p.id FROM products p JOIN product_variants v ON v.product_id = p.id
+WHERE v.id = @variant_id AND p.store_id = @store_id;
+
+-- name: UpdateVariant :exec
+UPDATE product_variants SET price = @price, is_active = @is_active WHERE id = @id;

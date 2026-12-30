@@ -73,6 +73,11 @@ var (
 		"DELETE /v1/admin/users/:id/roles/:assignmentId": "role:manage",
 		"GET /v1/admin/stores":                           "store:approve",
 		"POST /v1/admin/stores/:id/:action":              "store:approve",
+		"GET /v1/stores/:storeId/products":               "product:write",
+		"POST /v1/stores/:storeId/products":              "product:write",
+		"PATCH /v1/stores/:storeId/products/:id":         "product:write",
+		"POST /v1/stores/:storeId/products/:id/variants": "product:write",
+		"PATCH /v1/stores/:storeId/variants/:id":         "product:write",
 		"POST /v1/admin/categories":                      "category:manage",
 		"PATCH /v1/admin/categories/:id":                 "category:manage",
 		"DELETE /v1/admin/categories/:id":                "category:manage",
@@ -115,6 +120,7 @@ func options() fx.Option {
 			func(s *auth.Service) access.Accounts { return s },
 			func(s *auth.Service) store.Accounts { return s },
 			func(s *access.Service) store.Access { return s },
+			func(s *store.Service) catalog.Stores { return s },
 		),
 		fx.Invoke(func(r *gin.Engine, s server) {
 			openapi.RegisterHandlersWithOptions(r, s, openapi.GinServerOptions{

@@ -1,4 +1,4 @@
-// Package catalog handles categories.
+// Package catalog handles categories and products.
 package catalog
 
 import "go.uber.org/fx"

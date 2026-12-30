@@ -27,6 +27,30 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for ProductStatus.
+const (
+	Active   ProductStatus = "active"
+	Archived ProductStatus = "archived"
+	Blocked  ProductStatus = "blocked"
+	Draft    ProductStatus = "draft"
+)
+
+// Valid indicates whether the value is a known member of the ProductStatus enum.
+func (e ProductStatus) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case Archived:
+		return true
+	case Blocked:
+		return true
+	case Draft:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RoleScope.
 const (
 	RoleScopePlatform RoleScope = "platform"
@@ -245,6 +269,19 @@ type CreateCategoryRequest struct {
 	ParentId *string `json:"parentId,omitempty"`
 }
 
+// CreateProductRequest defines model for CreateProductRequest.
+type CreateProductRequest struct {
+	// CategoryId UUID
+	CategoryId string `json:"categoryId"`
+
+	// Description May have line breaks
+	Description *string `json:"description,omitempty"`
+
+	// Name Example: Rain Sneaker
+	Name     string                  `json:"name"`
+	Variants *[]CreateVariantRequest `json:"variants,omitempty"`
+}
+
 // CreateRoleRequest defines model for CreateRoleRequest.
 type CreateRoleRequest struct {
 	// Code Example: catalog_editor
@@ -267,6 +304,21 @@ type CreateStoreRequest struct {
 	//
 	// Example: Toko Budi
 	Name string `json:"name"`
+}
+
+// CreateVariantRequest defines model for CreateVariantRequest.
+type CreateVariantRequest struct {
+	// Attributes At most 10. Names and values have at most 50 characters.
+	//
+	// Example: {"color":"black","size":"42"}
+	Attributes *map[string]string `json:"attributes,omitempty"`
+	Price      Money              `json:"price"`
+
+	// Sku Unique across all stores
+	//
+	// Example: RS-42-BLK
+	Sku         string `json:"sku"`
+	WeightGrams int    `json:"weightGrams"`
 }
 
 // FieldError defines model for FieldError.
@@ -305,6 +357,17 @@ type LoginRequest struct {
 	Password string `json:"password"`
 }
 
+// Money defines model for Money.
+type Money struct {
+	// Amount Whole rupiah
+	//
+	// Example: 450000
+	Amount string `json:"amount"`
+
+	// Currency Example: IDR
+	Currency string `json:"currency"`
+}
+
 // Pagination defines model for Pagination.
 type Pagination struct {
 	HasMore bool `json:"hasMore"`
@@ -338,6 +401,16 @@ type Problem struct {
 	TraceId  *string       `json:"traceId,omitempty"`
 	Type     string        `json:"type"`
 }
+
+// ProductImage defines model for ProductImage.
+type ProductImage struct {
+	// Position The first image has the lowest
+	Position int    `json:"position"`
+	Url      string `json:"url"`
+}
+
+// ProductStatus Only an admin can set blocked.
+type ProductStatus string
 
 // Profile defines model for Profile.
 type Profile struct {
@@ -482,6 +555,45 @@ type StorePageResponse struct {
 	Pagination Pagination `json:"pagination"`
 }
 
+// StoreProduct A product as its seller sees it
+type StoreProduct struct {
+	// CategoryId UUID
+	CategoryId string    `json:"categoryId"`
+	CreatedAt  time.Time `json:"createdAt"`
+
+	// Description Omitted when empty
+	Description *string `json:"description,omitempty"`
+
+	// Id UUID
+	Id     string         `json:"id"`
+	Images []ProductImage `json:"images"`
+	Name   string         `json:"name"`
+
+	// Slug Never changes
+	//
+	// Example: rain-sneaker
+	Slug string `json:"slug"`
+
+	// Status Only an admin can set blocked.
+	Status    ProductStatus `json:"status"`
+	UpdatedAt time.Time     `json:"updatedAt"`
+
+	// Variants By SKU, including inactive ones
+	Variants []StoreVariant `json:"variants"`
+}
+
+// StoreProductPageResponse defines model for StoreProductPageResponse.
+type StoreProductPageResponse struct {
+	Data       []StoreProduct `json:"data"`
+	Pagination Pagination     `json:"pagination"`
+}
+
+// StoreProductResponse defines model for StoreProductResponse.
+type StoreProductResponse struct {
+	// Data A product as its seller sees it
+	Data StoreProduct `json:"data"`
+}
+
 // StoreResponse defines model for StoreResponse.
 type StoreResponse struct {
 	Data Store `json:"data"`
@@ -492,6 +604,23 @@ type StoreReviewAction string
 
 // StoreStatus defines model for StoreStatus.
 type StoreStatus string
+
+// StoreVariant defines model for StoreVariant.
+type StoreVariant struct {
+	Attributes map[string]string `json:"attributes"`
+
+	// Id UUID
+	Id          string `json:"id"`
+	IsActive    bool   `json:"isActive"`
+	Price       Money  `json:"price"`
+	Sku         string `json:"sku"`
+	WeightGrams int    `json:"weightGrams"`
+}
+
+// StoreVariantResponse defines model for StoreVariantResponse.
+type StoreVariantResponse struct {
+	Data StoreVariant `json:"data"`
+}
 
 // StoresResponse defines model for StoresResponse.
 type StoresResponse struct {
@@ -561,6 +690,19 @@ type UpdateMeRequest struct {
 	Phone *string `json:"phone,omitempty"`
 }
 
+// UpdateProductRequest defines model for UpdateProductRequest.
+type UpdateProductRequest struct {
+	// CategoryId UUID
+	CategoryId *string `json:"categoryId,omitempty"`
+
+	// Description Empty removes it
+	Description *string `json:"description,omitempty"`
+	Name        *string `json:"name,omitempty"`
+
+	// Status Only an admin can set blocked.
+	Status *ProductStatus `json:"status,omitempty"`
+}
+
 // UpdateRoleRequest defines model for UpdateRoleRequest.
 type UpdateRoleRequest struct {
 	Name        string   `json:"name"`
@@ -575,6 +717,12 @@ type UpdateStoreRequest struct {
 	// LogoUrl An https URL. Empty removes it.
 	LogoUrl *string `json:"logoUrl,omitempty"`
 	Name    *string `json:"name,omitempty"`
+}
+
+// UpdateVariantRequest defines model for UpdateVariantRequest.
+type UpdateVariantRequest struct {
+	IsActive *bool  `json:"isActive,omitempty"`
+	Price    *Money `json:"price,omitempty"`
 }
 
 // User defines model for User.
@@ -639,6 +787,15 @@ type ListStoresParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListStoreProductsParams defines parameters for ListStoreProducts.
+type ListStoreProductsParams struct {
+	Status *ProductStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int           `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // CreateCategoryJSONRequestBody defines body for CreateCategory for application/json ContentType.
 type CreateCategoryJSONRequestBody = CreateCategoryRequest
 
@@ -689,6 +846,18 @@ type CreateStoreJSONRequestBody = CreateStoreRequest
 
 // UpdateStoreJSONRequestBody defines body for UpdateStore for application/json ContentType.
 type UpdateStoreJSONRequestBody = UpdateStoreRequest
+
+// CreateProductJSONRequestBody defines body for CreateProduct for application/json ContentType.
+type CreateProductJSONRequestBody = CreateProductRequest
+
+// UpdateProductJSONRequestBody defines body for UpdateProduct for application/json ContentType.
+type UpdateProductJSONRequestBody = UpdateProductRequest
+
+// CreateVariantJSONRequestBody defines body for CreateVariant for application/json ContentType.
+type CreateVariantJSONRequestBody = CreateVariantRequest
+
+// UpdateVariantJSONRequestBody defines body for UpdateVariant for application/json ContentType.
+type UpdateVariantJSONRequestBody = UpdateVariantRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -797,9 +966,24 @@ type ServerInterface interface {
 	// UpdateStore Change a store. Fields that are left out stay the same.
 	// (PATCH /v1/stores/{storeId})
 	UpdateStore(c *gin.Context, storeId string)
+	// ListStoreProducts The store's products in every status, newest first
+	// (GET /v1/stores/{storeId}/products)
+	ListStoreProducts(c *gin.Context, storeId string, params ListStoreProductsParams)
+	// CreateProduct Add a product as a draft
+	// (POST /v1/stores/{storeId}/products)
+	CreateProduct(c *gin.Context, storeId string)
+	// UpdateProduct Change, publish or archive a product. Fields that are left out stay the same.
+	// (PATCH /v1/stores/{storeId}/products/{id})
+	UpdateProduct(c *gin.Context, storeId string, id string)
+	// CreateVariant Add a variant to a product
+	// (POST /v1/stores/{storeId}/products/{id}/variants)
+	CreateVariant(c *gin.Context, storeId string, id string)
 	// ResubmitStore Ask for approval again after a rejection
 	// (POST /v1/stores/{storeId}/resubmit)
 	ResubmitStore(c *gin.Context, storeId string)
+	// UpdateVariant Change a variant. Fields that are left out stay the same.
+	// (PATCH /v1/stores/{storeId}/variants/{id})
+	UpdateVariant(c *gin.Context, storeId string, id string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1496,6 +1680,151 @@ func (siw *ServerInterfaceWrapper) UpdateStore(c *gin.Context) {
 	siw.Handler.UpdateStore(c, storeId)
 }
 
+// ListStoreProducts operation middleware
+func (siw *ServerInterfaceWrapper) ListStoreProducts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListStoreProductsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListStoreProducts(c, storeId, params)
+}
+
+// CreateProduct operation middleware
+func (siw *ServerInterfaceWrapper) CreateProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateProduct(c, storeId)
+}
+
+// UpdateProduct operation middleware
+func (siw *ServerInterfaceWrapper) UpdateProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateProduct(c, storeId, id)
+}
+
+// CreateVariant operation middleware
+func (siw *ServerInterfaceWrapper) CreateVariant(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateVariant(c, storeId, id)
+}
+
 // ResubmitStore operation middleware
 func (siw *ServerInterfaceWrapper) ResubmitStore(c *gin.Context) {
 
@@ -1519,6 +1848,40 @@ func (siw *ServerInterfaceWrapper) ResubmitStore(c *gin.Context) {
 	}
 
 	siw.Handler.ResubmitStore(c, storeId)
+}
+
+// UpdateVariant operation middleware
+func (siw *ServerInterfaceWrapper) UpdateVariant(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateVariant(c, storeId, id)
 }
 
 // GinServerOptions provides options for the Gin server.
@@ -1569,6 +1932,11 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/v1/stores/mine", wrapper.ListMyStores)
 	router.PATCH(options.BaseURL+"/v1/stores/:storeId", wrapper.UpdateStore)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/resubmit", wrapper.ResubmitStore)
+	router.GET(options.BaseURL+"/v1/stores/:storeId/products", wrapper.ListStoreProducts)
+	router.POST(options.BaseURL+"/v1/stores/:storeId/products", wrapper.CreateProduct)
+	router.PATCH(options.BaseURL+"/v1/stores/:storeId/products/:id", wrapper.UpdateProduct)
+	router.POST(options.BaseURL+"/v1/stores/:storeId/products/:id/variants", wrapper.CreateVariant)
+	router.PATCH(options.BaseURL+"/v1/stores/:storeId/variants/:id", wrapper.UpdateVariant)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/admin/permissions", wrapper.ListPermissions)
 	router.GET(options.BaseURL+"/v1/admin/roles", wrapper.ListRoles)

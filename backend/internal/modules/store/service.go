@@ -87,6 +87,12 @@ func (s *Service) ListMine(ctx context.Context, userID uuid.UUID) ([]Store, erro
 	return s.repo.ListByUser(ctx, userID)
 }
 
+// IsApproved reports whether the store exists and may sell (BR-CAT-2).
+func (s *Service) IsApproved(ctx context.Context, id uuid.UUID) (bool, error) {
+	store, _, err := s.repo.Get(ctx, id)
+	return store.Status == statusApproved, err
+}
+
 func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Changes) (Store, error) {
 	if err := s.authorize(ctx, userID, id); err != nil {
 		return Store{}, err

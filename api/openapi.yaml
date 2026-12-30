@@ -350,6 +350,134 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/products:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listStoreProducts
+      summary: The store's products in every status, newest first
+      tags: [Products]
+      x-permission: product:write
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ProductStatus" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreProductPageResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createProduct
+      summary: Add a product as a draft
+      tags: [Products]
+      x-permission: product:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateProductRequest" }
+      responses:
+        "201":
+          description: Product added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreProductResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/products/{id}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateProduct
+      summary: Change, publish or archive a product. Fields that are left out stay the same.
+      description: >-
+        Publishing means setting the status to active. It needs an approved
+        store, an active variant and an image. The status of a blocked product
+        cannot be changed.
+      tags: [Products]
+      x-permission: product:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateProductRequest" }
+      responses:
+        "200":
+          description: The changed product
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreProductResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/products/{id}/variants:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: createVariant
+      summary: Add a variant to a product
+      tags: [Products]
+      x-permission: product:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateVariantRequest" }
+      responses:
+        "201":
+          description: Variant added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreVariantResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/variants/{id}:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateVariant
+      summary: Change a variant. Fields that are left out stay the same.
+      description: The last active variant of an active product cannot be deactivated.
+      tags: [Products]
+      x-permission: product:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateVariantRequest" }
+      responses:
+        "200":
+          description: The changed variant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreVariantResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/categories:
     get:
       operationId: listCategories
@@ -1051,6 +1179,108 @@ components:
         children:
           type: array
           items: { $ref: "#/components/schemas/CategoryNode" }
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: string, description: Whole rupiah, example: "450000" }
+        currency: { type: string, example: IDR }
+    ProductStatus:
+      type: string
+      description: Only an admin can set blocked.
+      enum: [draft, active, archived, blocked]
+    CreateProductRequest:
+      type: object
+      required: [name, categoryId]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120, example: Rain Sneaker }
+        categoryId: { type: string, description: UUID }
+        description: { type: string, maxLength: 5000, description: May have line breaks }
+        variants:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/CreateVariantRequest" }
+    UpdateProductRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        categoryId: { type: string, description: UUID }
+        description: { type: string, maxLength: 5000, description: Empty removes it }
+        status: { $ref: "#/components/schemas/ProductStatus" }
+    CreateVariantRequest:
+      type: object
+      required: [sku, price, weightGrams]
+      properties:
+        sku: { type: string, minLength: 1, maxLength: 64, description: Unique across all stores, example: RS-42-BLK }
+        attributes:
+          type: object
+          description: At most 10. Names and values have at most 50 characters.
+          maxProperties: 10
+          additionalProperties: { type: string }
+          example: { size: "42", color: black }
+        price: { $ref: "#/components/schemas/Money" }
+        weightGrams: { type: integer, minimum: 1, maximum: 1000000 }
+    UpdateVariantRequest:
+      type: object
+      properties:
+        price: { $ref: "#/components/schemas/Money" }
+        isActive: { type: boolean }
+    StoreProductResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/StoreProduct" }
+    StoreProductPageResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/StoreProduct" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    StoreVariantResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/StoreVariant" }
+    StoreProduct:
+      type: object
+      description: A product as its seller sees it
+      required: [id, categoryId, name, slug, status, variants, images, createdAt, updatedAt]
+      properties:
+        id: { type: string, description: UUID }
+        categoryId: { type: string, description: UUID }
+        name: { type: string }
+        slug: { type: string, description: Never changes, example: rain-sneaker }
+        description: { type: string, description: Omitted when empty }
+        status: { $ref: "#/components/schemas/ProductStatus" }
+        variants:
+          type: array
+          description: By SKU, including inactive ones
+          items: { $ref: "#/components/schemas/StoreVariant" }
+        images:
+          type: array
+          items: { $ref: "#/components/schemas/ProductImage" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    StoreVariant:
+      type: object
+      required: [id, sku, attributes, price, weightGrams, isActive]
+      properties:
+        id: { type: string, description: UUID }
+        sku: { type: string }
+        attributes:
+          type: object
+          additionalProperties: { type: string }
+        price: { $ref: "#/components/schemas/Money" }
+        weightGrams: { type: integer }
+        isActive: { type: boolean }
+    ProductImage:
+      type: object
+      required: [url, position]
+      properties:
+        url: { type: string }
+        position: { type: integer, description: The first image has the lowest }
     Pagination:
       type: object
       required: [limit, hasMore]
