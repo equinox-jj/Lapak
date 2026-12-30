@@ -473,6 +473,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search active products of approved stores */
+        get: operations["listProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/products/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Up to 8 product names with words that start like the query */
+        get: operations["suggestProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/products/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /** An active product of an approved store */
+        get: operations["getProduct"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/products/{slug}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /** Up to 8 other products in the same category, newest first */
+        get: operations["listSimilarProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/permissions": {
         parameters: {
             query?: never;
@@ -1067,6 +1139,66 @@ export interface components {
         UpdateVariantRequest: {
             price?: components["schemas"]["Money"];
             isActive?: boolean;
+        };
+        /**
+         * @default newest
+         * @enum {string}
+         */
+        ProductSort: "newest" | "price_asc" | "price_desc";
+        ProductPageResponse: {
+            data: components["schemas"]["ProductSummary"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        ProductSummariesResponse: {
+            data: components["schemas"]["ProductSummary"][];
+        };
+        SuggestionsResponse: {
+            data: string[];
+        };
+        ProductResponse: {
+            data: components["schemas"]["Product"];
+        };
+        ProductSummary: {
+            /** @description UUID */
+            id: string;
+            name: string;
+            slug: string;
+            price: components["schemas"]["Money"];
+            /** @description The first image */
+            imageUrl: string;
+            store: components["schemas"]["ProductStore"];
+            soldOut: boolean;
+        };
+        Product: {
+            /** @description UUID */
+            id: string;
+            /** @description UUID */
+            categoryId: string;
+            name: string;
+            slug: string;
+            /** @description Omitted when empty */
+            description?: string;
+            store: components["schemas"]["ProductStore"];
+            /** @description Active ones, by SKU */
+            variants: components["schemas"]["ProductVariant"][];
+            images: components["schemas"]["ProductImage"][];
+        };
+        ProductStore: {
+            /** @description UUID */
+            id: string;
+            name: string;
+            slug: string;
+        };
+        ProductVariant: {
+            /** @description UUID */
+            id: string;
+            sku: string;
+            attributes: {
+                [key: string]: string;
+            };
+            price: components["schemas"]["Money"];
+            /** @description How many can be bought now */
+            available: number;
         };
         SetProductImagesRequest: {
             /** @description Keys of uploads by this store, first image first */
@@ -1961,6 +2093,110 @@ export interface operations {
                     "application/json": components["schemas"]["CategoryTreeResponse"];
                 };
             };
+        };
+    };
+    listProducts: {
+        parameters: {
+            query?: {
+                /** @description Words in the name or description */
+                q?: string;
+                /** @description Slug of a category. Includes its subcategories. */
+                category?: string;
+                /** @description Whole rupiah, compared with the lowest price of the product */
+                minPrice?: number;
+                maxPrice?: number;
+                sort?: components["schemas"]["ProductSort"];
+                limit?: number;
+                /** @description nextCursor of the previous page, with the same filters and sort */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPageResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    suggestProducts: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Product names */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionsResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The product with its active variants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductResponse"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    listSimilarProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Similar products */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSummariesResponse"];
+                };
+            };
+            404: components["responses"]["Problem"];
         };
     };
     listPermissions: {

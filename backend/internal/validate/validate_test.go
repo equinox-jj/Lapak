@@ -27,6 +27,7 @@ func TestFields(t *testing.T) {
 		"text empty":           {text(""), "REQUIRED"},
 		"text too long":        {text("abcdef"), "TOO_LONG"},
 		"text with NUL":        {text("a\x00"), "INVALID_FORMAT"},
+		"text not UTF-8":       {text("a\xff"), "INVALID_FORMAT"},
 		"text with line break": {text("a\nb"), "INVALID_FORMAT"},
 		"optional empty":       {optional(""), ""},
 		"optional too long":    {optional("abcdef"), "TOO_LONG"},

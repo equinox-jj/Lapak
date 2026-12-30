@@ -304,6 +304,17 @@ func (q *Queries) LockProduct(ctx context.Context, arg LockProductParams) (LockP
 	return i, err
 }
 
+const updateMinPrice = `-- name: UpdateMinPrice :exec
+UPDATE products p
+SET min_price = (SELECT min(v.price) FROM product_variants v WHERE v.product_id = p.id AND v.is_active)
+WHERE p.id = $1
+`
+
+func (q *Queries) UpdateMinPrice(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, updateMinPrice, id)
+	return err
+}
+
 const updateProduct = `-- name: UpdateProduct :one
 UPDATE products
 SET category_id = $1, name = $2, description = $3, status = $4, updated_at = now()

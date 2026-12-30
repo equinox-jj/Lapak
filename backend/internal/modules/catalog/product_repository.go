@@ -158,6 +158,16 @@ func (r *Repository) UpdateVariant(ctx context.Context, tx pgx.Tx, v Variant) er
 	return nil
 }
 
+// UpdateMinPrice must follow every change to the variants of a product, in the
+// same transaction. The catalog filters and sorts by this price.
+func (r *Repository) UpdateMinPrice(ctx context.Context, tx pgx.Tx, productID uuid.UUID) error {
+	if err := r.queries.WithTx(tx).UpdateMinPrice(ctx, productID); err != nil {
+		return fmt.Errorf("update lowest price: %w", err)
+	}
+
+	return nil
+}
+
 // SetImages replaces the images of a product. It returns ErrImageUsed when one
 // belongs to another product.
 func (r *Repository) SetImages(ctx context.Context, tx pgx.Tx, productID uuid.UUID, keys []string) error {

@@ -93,6 +93,10 @@ func (s *Service) CreateProduct(ctx context.Context, storeID uuid.UUID, in Produ
 			}
 		}
 
+		if err := s.repo.UpdateMinPrice(ctx, tx, p.ID); err != nil {
+			return err
+		}
+
 		// Read back, so that the variants have their usual order.
 		created, err = s.repo.LockProduct(ctx, tx, storeID, p.ID)
 		return err
@@ -186,7 +190,11 @@ func (s *Service) CreateVariant(ctx context.Context, storeID, productID uuid.UUI
 		}
 
 		created, err = s.repo.InsertVariant(ctx, tx, productID, variant)
-		return err
+		if err != nil {
+			return err
+		}
+
+		return s.repo.UpdateMinPrice(ctx, tx, productID)
 	})
 	if err != nil {
 		return Variant{}, err
@@ -241,7 +249,11 @@ func (s *Service) UpdateVariant(ctx context.Context, storeID, id uuid.UUID, in V
 		}
 
 		updated = *variant
-		return s.repo.UpdateVariant(ctx, tx, updated)
+		if err := s.repo.UpdateVariant(ctx, tx, updated); err != nil {
+			return err
+		}
+
+		return s.repo.UpdateMinPrice(ctx, tx, productID)
 	})
 	if err != nil {
 		return Variant{}, err
