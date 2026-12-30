@@ -461,6 +461,36 @@ type AuditLogsResponse struct {
 	Pagination Pagination `json:"pagination"`
 }
 
+// Banner defines model for Banner.
+type Banner struct {
+	EndsAt *time.Time `json:"endsAt,omitempty"`
+
+	// Id UUID
+	Id       string `json:"id"`
+	ImageUrl string `json:"imageUrl"`
+
+	// LinkUrl Omitted when there is none
+	LinkUrl  *string    `json:"linkUrl,omitempty"`
+	Position int        `json:"position"`
+	StartsAt *time.Time `json:"startsAt,omitempty"`
+}
+
+// BannerPageResponse defines model for BannerPageResponse.
+type BannerPageResponse struct {
+	Data       []Banner   `json:"data"`
+	Pagination Pagination `json:"pagination"`
+}
+
+// BannerResponse defines model for BannerResponse.
+type BannerResponse struct {
+	Data Banner `json:"data"`
+}
+
+// BannersResponse defines model for BannersResponse.
+type BannersResponse struct {
+	Data []Banner `json:"data"`
+}
+
 // BlockProductRequest defines model for BlockProductRequest.
 type BlockProductRequest struct {
 	// Reason The seller can read it
@@ -593,6 +623,7 @@ type CheckoutOrder struct {
 
 // CheckoutPreview defines model for CheckoutPreview.
 type CheckoutPreview struct {
+	Discount    Money `json:"discount"`
 	ShippingFee Money `json:"shippingFee"`
 
 	// Stores Each store becomes one order
@@ -619,6 +650,7 @@ type CheckoutPreviewResponse struct {
 
 // CheckoutPreviewStore defines model for CheckoutPreviewStore.
 type CheckoutPreviewStore struct {
+	Discount        Money                 `json:"discount"`
 	Items           []CheckoutPreviewItem `json:"items"`
 	ShippingFee     Money                 `json:"shippingFee"`
 	ShippingOptions []ShippingOption      `json:"shippingOptions"`
@@ -636,7 +668,7 @@ type CheckoutRequest struct {
 	// Shipping One choice per store. Stores that are left out get regular.
 	Shipping *[]ShippingChoice `json:"shipping,omitempty"`
 
-	// VoucherCode There are no vouchers yet
+	// VoucherCode Of a store in the cart or the platform. Fails with VOUCHER_INVALID and the reason.
 	VoucherCode *string `json:"voucherCode,omitempty"`
 }
 
@@ -675,6 +707,24 @@ type CreateAddressRequest struct {
 
 	// RecipientName Example: Budi Santoso
 	RecipientName string `json:"recipientName"`
+}
+
+// CreateBannerRequest defines model for CreateBannerRequest.
+type CreateBannerRequest struct {
+	// EndsAt Shown until it is deleted when left out
+	EndsAt *time.Time `json:"endsAt,omitempty"`
+
+	// ImageUrl Starts with https://
+	ImageUrl string `json:"imageUrl"`
+
+	// LinkUrl Starts with https://
+	LinkUrl *string `json:"linkUrl,omitempty"`
+
+	// Position Lower ones come first
+	Position *int `json:"position,omitempty"`
+
+	// StartsAt Shown at once when left out
+	StartsAt *time.Time `json:"startsAt,omitempty"`
 }
 
 // CreateCategoryRequest defines model for CreateCategoryRequest.
@@ -749,6 +799,25 @@ type CreateVariantRequest struct {
 	// Example: RS-42-BLK
 	Sku         string `json:"sku"`
 	WeightGrams int    `json:"weightGrams"`
+}
+
+// CreateVoucherRequest Needs either percentOff or amountOff.
+type CreateVoucherRequest struct {
+	AmountOff *Money `json:"amountOff,omitempty"`
+
+	// Code 3 to 20 letters, digits, - and _. Case does not matter. Unique among all vouchers.
+	//
+	// Example: HEMAT10
+	Code         string    `json:"code"`
+	EndsAt       time.Time `json:"endsAt"`
+	MaxDiscount  *Money    `json:"maxDiscount,omitempty"`
+	MinSpend     *Money    `json:"minSpend,omitempty"`
+	PerUserLimit *int      `json:"perUserLimit,omitempty"`
+	PercentOff   *int      `json:"percentOff,omitempty"`
+	StartsAt     time.Time `json:"startsAt"`
+
+	// UsageLimit Of all people together. No limit when left out.
+	UsageLimit *int `json:"usageLimit,omitempty"`
 }
 
 // FieldError defines model for FieldError.
@@ -1668,6 +1737,39 @@ type VerifyEmailRequest struct {
 	Token string `json:"token"`
 }
 
+// Voucher Has either percentOff or amountOff. The discount is on items, not on shipping.
+type Voucher struct {
+	AmountOff *Money    `json:"amountOff,omitempty"`
+	Code      string    `json:"code"`
+	EndsAt    time.Time `json:"endsAt"`
+
+	// Id UUID
+	Id           string    `json:"id"`
+	MaxDiscount  *Money    `json:"maxDiscount,omitempty"`
+	MinSpend     Money     `json:"minSpend"`
+	PerUserLimit int       `json:"perUserLimit"`
+	PercentOff   *int      `json:"percentOff,omitempty"`
+	StartsAt     time.Time `json:"startsAt"`
+
+	// UsageLimit Omitted when there is none
+	UsageLimit *int `json:"usageLimit,omitempty"`
+
+	// UsedCount Without checkouts that ended unpaid
+	UsedCount int `json:"usedCount"`
+}
+
+// VoucherPageResponse defines model for VoucherPageResponse.
+type VoucherPageResponse struct {
+	Data       []Voucher  `json:"data"`
+	Pagination Pagination `json:"pagination"`
+}
+
+// VoucherResponse defines model for VoucherResponse.
+type VoucherResponse struct {
+	// Data Has either percentOff or amountOff. The discount is on items, not on shipping.
+	Data Voucher `json:"data"`
+}
+
 // WebhookResponse defines model for WebhookResponse.
 type WebhookResponse struct {
 	Data struct {
@@ -1703,6 +1805,14 @@ type ListAuditLogsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListBannersParams defines parameters for ListBanners.
+type ListBannersParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListAdminProductsParams defines parameters for ListAdminProducts.
 type ListAdminProductsParams struct {
 	// Q Words in the name or description
@@ -1718,6 +1828,14 @@ type ListAdminProductsParams struct {
 type ListStoresParams struct {
 	Status *StoreStatus `form:"status,omitempty" json:"status,omitempty"`
 	Limit  *int         `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListVouchersParams defines parameters for ListVouchers.
+type ListVouchersParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Cursor nextCursor of the previous page
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -1838,8 +1956,19 @@ type ListStoreProductsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListStoreVouchersParams defines parameters for ListStoreVouchers.
+type ListStoreVouchersParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor nextCursor of the previous page
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ReceivePaymentWebhookJSONBody defines body for ReceivePaymentWebhook for application/json ContentType.
 type ReceivePaymentWebhookJSONBody = map[string]any
+
+// CreateBannerJSONRequestBody defines body for CreateBanner for application/json ContentType.
+type CreateBannerJSONRequestBody = CreateBannerRequest
 
 // CreateCategoryJSONRequestBody defines body for CreateCategory for application/json ContentType.
 type CreateCategoryJSONRequestBody = CreateCategoryRequest
@@ -1861,6 +1990,9 @@ type ReviewStoreJSONRequestBody = ReviewStoreRequest
 
 // AssignRoleJSONRequestBody defines body for AssignRole for application/json ContentType.
 type AssignRoleJSONRequestBody = AssignRoleRequest
+
+// CreateVoucherJSONRequestBody defines body for CreateVoucher for application/json ContentType.
+type CreateVoucherJSONRequestBody = CreateVoucherRequest
 
 // ForgotPasswordJSONRequestBody defines body for ForgotPassword for application/json ContentType.
 type ForgotPasswordJSONRequestBody = ForgotPasswordRequest
@@ -1946,6 +2078,9 @@ type CreateUploadJSONRequestBody = CreateUploadRequest
 // UpdateVariantJSONRequestBody defines body for UpdateVariant for application/json ContentType.
 type UpdateVariantJSONRequestBody = UpdateVariantRequest
 
+// CreateStoreVoucherJSONRequestBody defines body for CreateStoreVoucher for application/json ContentType.
+type CreateStoreVoucherJSONRequestBody = CreateVoucherRequest
+
 // ReceivePaymentWebhookJSONRequestBody defines body for ReceivePaymentWebhook for application/json ContentType.
 type ReceivePaymentWebhookJSONRequestBody = ReceivePaymentWebhookJSONBody
 
@@ -1960,6 +2095,15 @@ type ServerInterface interface {
 	// ListAuditLogs Admin actions, newest first
 	// (GET /v1/admin/audit-logs)
 	ListAuditLogs(c *gin.Context, params ListAuditLogsParams)
+	// ListBanners Every banner, by position
+	// (GET /v1/admin/banners)
+	ListBanners(c *gin.Context, params ListBannersParams)
+	// CreateBanner Add a banner
+	// (POST /v1/admin/banners)
+	CreateBanner(c *gin.Context)
+	// DeleteBanner Remove a banner
+	// (DELETE /v1/admin/banners/{id})
+	DeleteBanner(c *gin.Context, id string)
 	// CreateCategory Add a category
 	// (POST /v1/admin/categories)
 	CreateCategory(c *gin.Context)
@@ -2008,6 +2152,12 @@ type ServerInterface interface {
 	// RemoveRole Take a role from a user. Refused for the last user who can manage roles.
 	// (DELETE /v1/admin/users/{id}/roles/{assignmentId})
 	RemoveRole(c *gin.Context, id string, assignmentId string)
+	// ListVouchers The platform's vouchers, latest start first
+	// (GET /v1/admin/vouchers)
+	ListVouchers(c *gin.Context, params ListVouchersParams)
+	// CreateVoucher Add a voucher for items of every store
+	// (POST /v1/admin/vouchers)
+	CreateVoucher(c *gin.Context)
 	// ForgotPassword Email a password reset link. The response is the same whether or not the account exists.
 	// (POST /v1/auth/forgot-password)
 	ForgotPassword(c *gin.Context)
@@ -2029,6 +2179,9 @@ type ServerInterface interface {
 	// VerifyEmail Confirm an email address with the token from the verification email
 	// (POST /v1/auth/verify-email)
 	VerifyEmail(c *gin.Context)
+	// ListActiveBanners The banners to show now, by position. At most 100.
+	// (GET /v1/banners)
+	ListActiveBanners(c *gin.Context)
 	// GetCart The cart with current prices and stock. Empty when there is none.
 	// (GET /v1/cart)
 	GetCart(c *gin.Context, params GetCartParams)
@@ -2185,6 +2338,12 @@ type ServerInterface interface {
 	// UpdateVariant Change a variant. Fields that are left out stay the same.
 	// (PATCH /v1/stores/{storeId}/variants/{id})
 	UpdateVariant(c *gin.Context, storeId string, id string)
+	// ListStoreVouchers The store's vouchers, latest start first
+	// (GET /v1/stores/{storeId}/vouchers)
+	ListStoreVouchers(c *gin.Context, storeId string, params ListStoreVouchersParams)
+	// CreateStoreVoucher Add a voucher for items of this store
+	// (POST /v1/stores/{storeId}/vouchers)
+	CreateStoreVoucher(c *gin.Context, storeId string)
 	// ReceivePaymentWebhook A payment provider reports a result
 	// (POST /v1/webhooks/payments/{provider})
 	ReceivePaymentWebhook(c *gin.Context, provider string)
@@ -2274,6 +2433,79 @@ func (siw *ServerInterfaceWrapper) ListAuditLogs(c *gin.Context) {
 	}
 
 	siw.Handler.ListAuditLogs(c, params)
+}
+
+// ListBanners operation middleware
+func (siw *ServerInterfaceWrapper) ListBanners(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBannersParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListBanners(c, params)
+}
+
+// CreateBanner operation middleware
+func (siw *ServerInterfaceWrapper) CreateBanner(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateBanner(c)
+}
+
+// DeleteBanner operation middleware
+func (siw *ServerInterfaceWrapper) DeleteBanner(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteBanner(c, id)
 }
 
 // CreateCategory operation middleware
@@ -2690,6 +2922,54 @@ func (siw *ServerInterfaceWrapper) RemoveRole(c *gin.Context) {
 	siw.Handler.RemoveRole(c, id, assignmentId)
 }
 
+// ListVouchers operation middleware
+func (siw *ServerInterfaceWrapper) ListVouchers(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListVouchersParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListVouchers(c, params)
+}
+
+// CreateVoucher operation middleware
+func (siw *ServerInterfaceWrapper) CreateVoucher(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateVoucher(c)
+}
+
 // ForgotPassword operation middleware
 func (siw *ServerInterfaceWrapper) ForgotPassword(c *gin.Context) {
 
@@ -2779,6 +3059,19 @@ func (siw *ServerInterfaceWrapper) VerifyEmail(c *gin.Context) {
 	}
 
 	siw.Handler.VerifyEmail(c)
+}
+
+// ListActiveBanners operation middleware
+func (siw *ServerInterfaceWrapper) ListActiveBanners(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListActiveBanners(c)
 }
 
 // GetCart operation middleware
@@ -4346,6 +4639,75 @@ func (siw *ServerInterfaceWrapper) UpdateVariant(c *gin.Context) {
 	siw.Handler.UpdateVariant(c, storeId, id)
 }
 
+// ListStoreVouchers operation middleware
+func (siw *ServerInterfaceWrapper) ListStoreVouchers(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListStoreVouchersParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListStoreVouchers(c, storeId, params)
+}
+
+// CreateStoreVoucher operation middleware
+func (siw *ServerInterfaceWrapper) CreateStoreVoucher(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateStoreVoucher(c, storeId)
+}
+
 // ReceivePaymentWebhook operation middleware
 func (siw *ServerInterfaceWrapper) ReceivePaymentWebhook(c *gin.Context) {
 
@@ -4434,6 +4796,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/stores/:storeId/orders/:id/accept", wrapper.AcceptOrder)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/orders/:id/ship", wrapper.ShipOrder)
 	router.PUT(options.BaseURL+"/v1/stores/:storeId/reviews/:id/reply", wrapper.ReplyToReview)
+	router.GET(options.BaseURL+"/v1/stores/:storeId/vouchers", wrapper.ListStoreVouchers)
+	router.POST(options.BaseURL+"/v1/stores/:storeId/vouchers", wrapper.CreateStoreVoucher)
 	router.GET(options.BaseURL+"/v1/cart", wrapper.GetCart)
 	router.DELETE(options.BaseURL+"/v1/cart/items/:variantId", wrapper.RemoveCartItem)
 	router.PUT(options.BaseURL+"/v1/cart/items/:variantId", wrapper.SetCartItem)
@@ -4454,6 +4818,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/notifications/:id/read", wrapper.ReadNotification)
 	router.GET(options.BaseURL+"/v1/me/notification-preferences", wrapper.ListNotificationPreferences)
 	router.PUT(options.BaseURL+"/v1/me/notification-preferences", wrapper.SetNotificationPreference)
+	router.GET(options.BaseURL+"/v1/banners", wrapper.ListActiveBanners)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/products", wrapper.ListProducts)
 	router.GET(options.BaseURL+"/v1/products/suggest", wrapper.SuggestProducts)
@@ -4473,6 +4838,11 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/v1/admin/products", wrapper.ListAdminProducts)
 	router.POST(options.BaseURL+"/v1/admin/products/:id/block", wrapper.BlockProduct)
 	router.POST(options.BaseURL+"/v1/admin/products/:id/unblock", wrapper.UnblockProduct)
+	router.GET(options.BaseURL+"/v1/admin/vouchers", wrapper.ListVouchers)
+	router.POST(options.BaseURL+"/v1/admin/vouchers", wrapper.CreateVoucher)
+	router.GET(options.BaseURL+"/v1/admin/banners", wrapper.ListBanners)
+	router.POST(options.BaseURL+"/v1/admin/banners", wrapper.CreateBanner)
+	router.DELETE(options.BaseURL+"/v1/admin/banners/:id", wrapper.DeleteBanner)
 	router.POST(options.BaseURL+"/v1/admin/categories", wrapper.CreateCategory)
 	router.DELETE(options.BaseURL+"/v1/admin/categories/:id", wrapper.DeleteCategory)
 	router.PATCH(options.BaseURL+"/v1/admin/categories/:id", wrapper.UpdateCategory)

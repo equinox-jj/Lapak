@@ -6,11 +6,11 @@ RETURNING id;
 -- name: InsertOrder :one
 -- The date is the one in Jakarta.
 INSERT INTO orders (checkout_id, store_id, order_number, shipping_address, shipping_service,
-                    subtotal, shipping_fee, total)
+                    subtotal, shipping_fee, discount, total)
 VALUES (@checkout_id, @store_id,
         'ORD-' || to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYYMMDD') || '-' ||
             lpad(nextval('order_number_seq')::text, greatest(4, length(currval('order_number_seq')::text)), '0'),
-        @shipping_address, @shipping_service, @subtotal, @shipping_fee, @total)
+        @shipping_address, @shipping_service, @subtotal, @shipping_fee, @discount, @total)
 RETURNING id;
 
 -- name: InsertOrderItems :exec

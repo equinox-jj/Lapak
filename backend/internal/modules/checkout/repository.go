@@ -64,6 +64,7 @@ func (r *Repository) Insert(
 			ShippingService: s.Shipping.Service,
 			Subtotal:        s.Subtotal(),
 			ShippingFee:     s.Shipping.Fee,
+			Discount:        s.Discount,
 			Total:           s.Total(),
 		})
 		if err != nil {

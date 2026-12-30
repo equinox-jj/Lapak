@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
+	"github.com/equinox-jj/Lapak/backend/internal/money"
 )
 
 var (
@@ -98,11 +99,6 @@ type (
 		ExpiresAt time.Time
 	}
 
-	// Money is an amount as the client wrote it, not checked yet.
-	Money struct {
-		Amount, Currency string
-	}
-
 	ProductInput struct {
 		CategoryID  uuid.UUID // zero when it was left out
 		Name        string
@@ -113,7 +109,7 @@ type (
 	VariantInput struct {
 		SKU         string
 		Attributes  map[string]string
-		Price       Money
+		Price       money.Input
 		WeightGrams int
 	}
 
@@ -127,7 +123,7 @@ type (
 
 	// VariantChanges holds nil for fields that stay the same.
 	VariantChanges struct {
-		Price             *Money
+		Price             *money.Input
 		IsActive          *bool
 		LowStockThreshold *int
 	}

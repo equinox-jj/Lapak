@@ -18,13 +18,19 @@ import (
 // Canceller ends unpaid checkouts. It is apart from Service because the worker
 // needs only this.
 type Canceller struct {
-	pool  *pgxpool.Pool
-	repo  *Repository
-	stock Stock
+	pool     *pgxpool.Pool
+	repo     *Repository
+	stock    Stock
+	vouchers UsedVouchers
 }
 
-func NewCanceller(pool *pgxpool.Pool, repo *Repository, stock Stock) *Canceller {
-	return &Canceller{pool: pool, repo: repo, stock: stock}
+// UsedVouchers is the part of the voucher module that the end of a checkout needs.
+type UsedVouchers interface {
+	Return(ctx context.Context, tx pgx.Tx, checkoutID uuid.UUID) error
+}
+
+func NewCanceller(pool *pgxpool.Pool, repo *Repository, stock Stock, vouchers UsedVouchers) *Canceller {
+	return &Canceller{pool: pool, repo: repo, stock: stock, vouchers: vouchers}
 }
 
 func newExpiryJob(c *Canceller) schedule.Job {
@@ -111,10 +117,16 @@ func (c *Canceller) expireNext(ctx context.Context, skip []uuid.UUID) (uuid.UUID
 	return id, err
 }
 
-// end releases the stock of a locked, pending checkout and cancels its orders.
+// end cancels the orders of a locked, pending checkout, and gives back its voucher
+// and stock. The voucher comes first, as in Create, so that they cannot block each
+// other.
 func (c *Canceller) end(ctx context.Context, tx pgx.Tx, id uuid.UUID, to ending, changedBy *uuid.UUID) error {
 	items, err := c.repo.End(ctx, tx, id, to, changedBy)
 	if err != nil {
+		return err
+	}
+
+	if err := c.vouchers.Return(ctx, tx, id); err != nil {
 		return err
 	}
 

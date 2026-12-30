@@ -181,6 +181,7 @@ func quoteBody(q Quote) openapi.CheckoutPreview {
 		Stores:      make([]openapi.CheckoutPreviewStore, len(q.Stores)),
 		Subtotal:    money.Body(q.Subtotal()),
 		ShippingFee: money.Body(q.ShippingFee()),
+		Discount:    money.Body(q.Discount()),
 		Total:       money.Body(q.Total()),
 	}
 
@@ -192,6 +193,7 @@ func quoteBody(q Quote) openapi.CheckoutPreview {
 			ShippingService: openapi.ShippingService(s.Shipping.Service),
 			Subtotal:        money.Body(s.Subtotal()),
 			ShippingFee:     money.Body(s.Shipping.Fee),
+			Discount:        money.Body(s.Discount),
 			Total:           money.Body(s.Total()),
 		}
 

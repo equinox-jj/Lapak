@@ -123,11 +123,11 @@ func (q *Queries) InsertCheckout(ctx context.Context, arg InsertCheckoutParams) 
 
 const insertOrder = `-- name: InsertOrder :one
 INSERT INTO orders (checkout_id, store_id, order_number, shipping_address, shipping_service,
-                    subtotal, shipping_fee, total)
+                    subtotal, shipping_fee, discount, total)
 VALUES ($1, $2,
         'ORD-' || to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYYMMDD') || '-' ||
             lpad(nextval('order_number_seq')::text, greatest(4, length(currval('order_number_seq')::text)), '0'),
-        $3, $4, $5, $6, $7)
+        $3, $4, $5, $6, $7, $8)
 RETURNING id
 `
 
@@ -138,6 +138,7 @@ type InsertOrderParams struct {
 	ShippingService string
 	Subtotal        int64
 	ShippingFee     int64
+	Discount        int64
 	Total           int64
 }
 
@@ -150,6 +151,7 @@ func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) (uuid.
 		arg.ShippingService,
 		arg.Subtotal,
 		arg.ShippingFee,
+		arg.Discount,
 		arg.Total,
 	)
 	var id uuid.UUID

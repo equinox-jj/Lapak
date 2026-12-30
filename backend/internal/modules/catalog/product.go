@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
-	"github.com/equinox-jj/Lapak/backend/internal/money"
 	"github.com/equinox-jj/Lapak/backend/internal/slug"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
@@ -23,7 +22,6 @@ const (
 	maxSKULen                = 64
 	maxAttributes            = 10
 	maxAttributeLen          = 50
-	maxPrice                 = 1_000_000_000_000 // leaves room for order totals
 	maxWeightGrams           = 1_000_000
 	maxLowStockThreshold     = 1_000_000
 )
@@ -210,7 +208,7 @@ func (s *Service) UpdateVariant(ctx context.Context, storeID, id uuid.UUID, in V
 	)
 
 	if in.Price != nil {
-		price = checkPrice(&v, "price", *in.Price)
+		price = in.Price.Check(&v, "price")
 	}
 	if t := in.LowStockThreshold; t != nil && (*t < 0 || *t > maxLowStockThreshold) {
 		v.Add(apperr.Field{
@@ -367,7 +365,7 @@ func checkVariant(v *validate.Fields, prefix string, in VariantInput) Variant {
 	}
 
 	v.Text(prefix+"sku", out.SKU, maxSKULen)
-	out.Price = checkPrice(v, prefix+"price", in.Price)
+	out.Price = in.Price.Check(v, prefix+"price")
 	if in.WeightGrams < 1 || in.WeightGrams > maxWeightGrams {
 		v.Add(apperr.Field{
 			Name:    prefix + "weightGrams",
@@ -404,32 +402,4 @@ func cleanAttributes(in, out map[string]string) bool {
 	}
 
 	return v.Err() == nil && len(out) == len(in)
-}
-
-// checkPrice returns whole rupiah (BR-CAT-5).
-func checkPrice(v *validate.Fields, name string, m Money) int64 {
-	if m == (Money{}) {
-		v.Add(apperr.Field{Name: name, Code: "REQUIRED", Message: "This field is required."})
-		return 0
-	}
-
-	if m.Currency != money.Currency {
-		v.Add(apperr.Field{
-			Name:    name + ".currency",
-			Code:    "INVALID_FORMAT",
-			Message: "Must be " + money.Currency + ".",
-		})
-	}
-
-	amount, err := strconv.ParseUint(m.Amount, 10, 63) // refuses signs, spaces and decimals
-	if err != nil || amount > maxPrice {
-		v.Add(apperr.Field{
-			Name:    name + ".amount",
-			Code:    "INVALID_FORMAT",
-			Message: "Must be a whole number from 0 to " + strconv.Itoa(maxPrice) + ".",
-		})
-		return 0
-	}
-
-	return int64(amount)
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/cart"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/voucher"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/outbox"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
@@ -37,17 +38,34 @@ type (
 		Consume(ctx context.Context, tx pgx.Tx, refID uuid.UUID, items []inventory.Item) error
 	}
 
+	// Vouchers is the part of the voucher module that checkout needs.
+	Vouchers interface {
+		Quote(ctx context.Context, tx pgx.Tx, userID uuid.UUID, code string, s []voucher.Spending) (
+			voucher.Discount, error)
+		LockAndQuote(ctx context.Context, tx pgx.Tx, userID uuid.UUID, code string, s []voucher.Spending) (
+			voucher.Discount, error)
+		Redeem(ctx context.Context, tx pgx.Tx, d voucher.Discount, checkoutID, userID uuid.UUID) error
+	}
+
 	Service struct {
 		pool     *pgxpool.Pool
 		repo     *Repository
 		accounts Accounts
 		carts    Carts
 		stock    Stock
+		vouchers Vouchers
 	}
 )
 
-func NewService(pool *pgxpool.Pool, repo *Repository, accounts Accounts, carts Carts, stock Stock) *Service {
-	return &Service{pool: pool, repo: repo, accounts: accounts, carts: carts, stock: stock}
+func NewService(
+	pool *pgxpool.Pool,
+	repo *Repository,
+	accounts Accounts,
+	carts Carts,
+	stock Stock,
+	vouchers Vouchers,
+) *Service {
+	return &Service{pool: pool, repo: repo, accounts: accounts, carts: carts, stock: stock, vouchers: vouchers}
 }
 
 // Preview returns what a checkout of the user's cart would cost. It fails when
@@ -56,7 +74,12 @@ func (s *Service) Preview(ctx context.Context, userID uuid.UUID, in Input) (Quot
 	var quote Quote
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		quote, _, err = s.quote(ctx, tx, userID, in)
+		if quote, _, err = s.quote(ctx, tx, userID, in); err != nil || in.VoucherCode == "" {
+			return err
+		}
+
+		discount, err := s.vouchers.Quote(ctx, tx, userID, in.VoucherCode, quote.spending())
+		quote.apply(discount)
 		return err
 	})
 	if err != nil {
@@ -82,9 +105,25 @@ func (s *Service) Create(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in In
 		}
 	}
 
+	var discount voucher.Discount
+	if in.VoucherCode != "" {
+		discount, err = s.vouchers.LockAndQuote(ctx, tx, userID, in.VoucherCode, quote.spending())
+		if err != nil {
+			return Checkout{}, err
+		}
+
+		quote.apply(discount)
+	}
+
 	id, err := s.repo.Insert(ctx, tx, userID, address, quote)
 	if err != nil {
 		return Checkout{}, err
+	}
+
+	if in.VoucherCode != "" {
+		if err := s.vouchers.Redeem(ctx, tx, discount, id, userID); err != nil {
+			return Checkout{}, err
+		}
 	}
 
 	created, err := s.repo.Checkout(ctx, tx, userID, id)
@@ -143,7 +182,8 @@ func (s *Service) MarkPaid(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID)
 	return s.stock.Consume(ctx, tx, id, items)
 }
 
-// quote checks everything that a checkout needs, and returns the address too.
+// quote checks everything that a checkout needs besides the voucher, and returns
+// the address too.
 func (s *Service) quote(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in Input) (Quote, auth.Address, error) {
 	verified, err := s.accounts.EmailVerifiedTx(ctx, tx, userID)
 	if err != nil {
@@ -189,17 +229,7 @@ func (in Input) check() error {
 		}
 	}
 
-	if err := v.Err(); err != nil {
-		return err
-	}
-
-	// There are no vouchers yet. Ignoring the code would hide that the customer
-	// pays the full price.
-	if in.VoucherCode != "" {
-		return ErrVoucherInvalid
-	}
-
-	return nil
+	return v.Err()
 }
 
 // quoteCart checks every item and calculates all amounts.

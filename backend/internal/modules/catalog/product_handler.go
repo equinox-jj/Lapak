@@ -156,7 +156,7 @@ func (h *Handler) UpdateVariant(c *gin.Context, store, variant string) {
 
 	changes := VariantChanges{IsActive: req.IsActive, LowStockThreshold: req.LowStockThreshold}
 	if req.Price != nil {
-		changes.Price = &Money{Amount: req.Price.Amount, Currency: req.Price.Currency}
+		changes.Price = &money.Input{Amount: req.Price.Amount, Currency: req.Price.Currency}
 	}
 
 	v, err := h.service.UpdateVariant(c.Request.Context(), storeID, id, changes)
@@ -235,7 +235,7 @@ func parseCategoryID(s string) (uuid.UUID, error) {
 func variantInput(req openapi.CreateVariantRequest) VariantInput {
 	in := VariantInput{
 		SKU:         req.Sku,
-		Price:       Money{Amount: req.Price.Amount, Currency: req.Price.Currency},
+		Price:       money.Input{Amount: req.Price.Amount, Currency: req.Price.Currency},
 		WeightGrams: req.WeightGrams,
 	}
 	if req.Attributes != nil {
