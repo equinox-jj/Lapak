@@ -11,6 +11,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/review"
 	"github.com/equinox-jj/Lapak/backend/internal/money"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/storage"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
@@ -242,6 +243,9 @@ func (h *Handler) write(c *gin.Context, o Order, err error) {
 			UnitPrice:   money.Body(item.UnitPrice),
 			Quantity:    item.Quantity,
 			Total:       money.Body(item.Total()),
+		}
+		if item.Review != nil {
+			body.Items[i].Review = new(review.Body(*item.Review))
 		}
 	}
 

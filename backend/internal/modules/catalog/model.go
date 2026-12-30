@@ -171,6 +171,13 @@ type (
 		Store       StoreRef
 		Variants    []ListingVariant // active ones, by SKU
 		Images      []Image          // by position
+		Rating      Rating
+	}
+
+	// Rating sums up the reviews of a product.
+	Rating struct {
+		Average float64 // one decimal, 0 without reviews
+		Count   int
 	}
 
 	ListingVariant struct {

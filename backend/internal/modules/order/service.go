@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
@@ -74,6 +75,21 @@ func (s *Service) Order(ctx context.Context, of Party, id uuid.UUID) (Order, err
 	}
 
 	return o, nil
+}
+
+// ReceivedItem returns the product of an item that the buyer has received. An
+// order never leaves delivered and completed, so the answer stays true.
+func (s *Service) ReceivedItem(ctx context.Context, userID, itemID uuid.UUID) (uuid.UUID, error) {
+	productID, status, err := s.repo.BoughtItem(ctx, userID, itemID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	if status != Delivered && status != Completed {
+		return uuid.Nil, apperr.New("CONFLICT", "This item was not delivered yet.")
+	}
+
+	return productID, nil
 }
 
 // ChangesAfter returns the changes of the buyer's order after one, or all after 0.

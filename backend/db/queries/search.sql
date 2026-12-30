@@ -89,6 +89,11 @@ LEFT JOIN inventory n ON n.variant_id = v.id
 WHERE v.product_id = @product_id AND v.is_active
 ORDER BY v.sku;
 
+-- name: GetProductRating :one
+-- The average is 0 without reviews.
+SELECT count(*) AS reviews, COALESCE(round(avg(rating), 1), 0)::float8 AS average
+FROM reviews WHERE product_id = @product_id;
+
 -- name: SuggestNames :many
 -- The inner limit keeps short queries fast, which can match a large part of the
 -- catalog.

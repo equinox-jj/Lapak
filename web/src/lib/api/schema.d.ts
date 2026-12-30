@@ -602,6 +602,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stores/{storeId}/reviews/{id}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Answer a review of one of the store's products, or replace the answer */
+        put: operations["replyToReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cart": {
         parameters: {
             query?: never;
@@ -889,6 +909,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/order-items/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review an item that was delivered, once
+         * @description Fails with CONFLICT when the item was not delivered or already has a review.
+         */
+        post: operations["reviewItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/notifications": {
         parameters: {
             query?: never;
@@ -1027,6 +1069,25 @@ export interface paths {
         };
         /** Up to 8 other products in the same category, newest first */
         get: operations["listSimilarProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/products/{slug}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /** Reviews of a product by its buyers, newest first */
+        get: operations["listProductReviews"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1926,6 +1987,49 @@ export interface components {
             unitPrice: components["schemas"]["Money"];
             quantity: number;
             total: components["schemas"]["Money"];
+            review?: components["schemas"]["Review"];
+        };
+        ReviewItemRequest: {
+            rating: number;
+            comment?: string;
+        };
+        ReplyToReviewRequest: {
+            reply: string;
+        };
+        ReviewResponse: {
+            data: components["schemas"]["Review"];
+        };
+        /** @description What the buyer of an item thinks of it. Omitted from items without one. */
+        Review: {
+            /** @description UUID */
+            id: string;
+            rating: number;
+            /** @description Omitted when empty */
+            comment?: string;
+            /** @description Omitted when there is none */
+            sellerReply?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ProductReviewPageResponse: {
+            data: components["schemas"]["ProductReview"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        ProductReview: {
+            /** @description UUID */
+            id: string;
+            /**
+             * @description First name and initial
+             * @example Budi S.
+             */
+            authorName: string;
+            rating: number;
+            /** @description Omitted when empty */
+            comment?: string;
+            /** @description Omitted when there is none */
+            sellerReply?: string;
+            /** Format: date-time */
+            createdAt: string;
         };
         /** @description At purchase time */
         OrderAddress: {
@@ -2093,6 +2197,14 @@ export interface components {
             /** @description Active ones, by SKU */
             variants: components["schemas"]["ProductVariant"][];
             images: components["schemas"]["ProductImage"][];
+            /**
+             * Format: double
+             * @description One decimal. Omitted without reviews.
+             * @example 4.6
+             */
+            ratingAverage?: number;
+            /** @description How many reviews there are */
+            ratingCount: number;
         };
         ProductStore: {
             /** @description UUID */
@@ -3201,6 +3313,38 @@ export interface operations {
             422: components["responses"]["Problem"];
         };
     };
+    replyToReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplyToReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The review with the reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
     getCart: {
         parameters: {
             query?: never;
@@ -3633,6 +3777,38 @@ export interface operations {
             409: components["responses"]["Problem"];
         };
     };
+    reviewItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewItemRequest"];
+            };
+        };
+        responses: {
+            /** @description The review, already public */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
     listNotifications: {
         parameters: {
             query?: {
@@ -3854,6 +4030,34 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+        };
+    };
+    listProductReviews: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reviews */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductReviewPageResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     listPermissions: {

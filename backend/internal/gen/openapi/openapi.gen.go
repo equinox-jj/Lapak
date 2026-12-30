@@ -923,8 +923,11 @@ type OrderItem struct {
 	ProductName string `json:"productName"`
 	ProductSlug string `json:"productSlug"`
 	Quantity    int    `json:"quantity"`
-	Total       Money  `json:"total"`
-	UnitPrice   Money  `json:"unitPrice"`
+
+	// Review What the buyer of an item thinks of it. Omitted from items without one.
+	Review    *Review `json:"review,omitempty"`
+	Total     Money   `json:"total"`
+	UnitPrice Money   `json:"unitPrice"`
 
 	// VariantId UUID
 	VariantId string `json:"variantId"`
@@ -1042,8 +1045,16 @@ type Product struct {
 	Id     string         `json:"id"`
 	Images []ProductImage `json:"images"`
 	Name   string         `json:"name"`
-	Slug   string         `json:"slug"`
-	Store  ProductStore   `json:"store"`
+
+	// RatingAverage One decimal. Omitted without reviews.
+	//
+	// Example: 4.6
+	RatingAverage *float64 `json:"ratingAverage,omitempty"`
+
+	// RatingCount How many reviews there are
+	RatingCount int          `json:"ratingCount"`
+	Slug        string       `json:"slug"`
+	Store       ProductStore `json:"store"`
 
 	// Variants Active ones, by SKU
 	Variants []ProductVariant `json:"variants"`
@@ -1068,6 +1079,31 @@ type ProductPageResponse struct {
 // ProductResponse defines model for ProductResponse.
 type ProductResponse struct {
 	Data Product `json:"data"`
+}
+
+// ProductReview defines model for ProductReview.
+type ProductReview struct {
+	// AuthorName First name and initial
+	//
+	// Example: Budi S.
+	AuthorName string `json:"authorName"`
+
+	// Comment Omitted when empty
+	Comment   *string   `json:"comment,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Id UUID
+	Id     string `json:"id"`
+	Rating int    `json:"rating"`
+
+	// SellerReply Omitted when there is none
+	SellerReply *string `json:"sellerReply,omitempty"`
+}
+
+// ProductReviewPageResponse defines model for ProductReviewPageResponse.
+type ProductReviewPageResponse struct {
+	Data       []ProductReview `json:"data"`
+	Pagination Pagination      `json:"pagination"`
 }
 
 // ProductSort defines model for ProductSort.
@@ -1178,10 +1214,41 @@ type RegisterRequest struct {
 	Password string `json:"password"`
 }
 
+// ReplyToReviewRequest defines model for ReplyToReviewRequest.
+type ReplyToReviewRequest struct {
+	Reply string `json:"reply"`
+}
+
 // ResetPasswordRequest defines model for ResetPasswordRequest.
 type ResetPasswordRequest struct {
 	Password string `json:"password"`
 	Token    string `json:"token"`
+}
+
+// Review What the buyer of an item thinks of it. Omitted from items without one.
+type Review struct {
+	// Comment Omitted when empty
+	Comment   *string   `json:"comment,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Id UUID
+	Id     string `json:"id"`
+	Rating int    `json:"rating"`
+
+	// SellerReply Omitted when there is none
+	SellerReply *string `json:"sellerReply,omitempty"`
+}
+
+// ReviewItemRequest defines model for ReviewItemRequest.
+type ReviewItemRequest struct {
+	Comment *string `json:"comment,omitempty"`
+	Rating  int     `json:"rating"`
+}
+
+// ReviewResponse defines model for ReviewResponse.
+type ReviewResponse struct {
+	// Data What the buyer of an item thinks of it. Omitted from items without one.
+	Data Review `json:"data"`
 }
 
 // ReviewStoreRequest defines model for ReviewStoreRequest.
@@ -1737,6 +1804,12 @@ type SuggestProductsParams struct {
 	Q string `form:"q" json:"q"`
 }
 
+// ListProductReviewsParams defines parameters for ListProductReviews.
+type ListProductReviewsParams struct {
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListStockParams defines parameters for ListStock.
 type ListStockParams struct {
 	// LowStock Only variants whose available stock is at or below their threshold
@@ -1834,6 +1907,9 @@ type UpdateAddressJSONRequestBody = UpdateAddressRequest
 // SetNotificationPreferenceJSONRequestBody defines body for SetNotificationPreference for application/json ContentType.
 type SetNotificationPreferenceJSONRequestBody = NotificationPreference
 
+// ReviewItemJSONRequestBody defines body for ReviewItem for application/json ContentType.
+type ReviewItemJSONRequestBody = ReviewItemRequest
+
 // CancelOrderJSONRequestBody defines body for CancelOrder for application/json ContentType.
 type CancelOrderJSONRequestBody = CancelOrderRequest
 
@@ -1860,6 +1936,9 @@ type SetProductImagesJSONRequestBody = SetProductImagesRequest
 
 // CreateVariantJSONRequestBody defines body for CreateVariant for application/json ContentType.
 type CreateVariantJSONRequestBody = CreateVariantRequest
+
+// ReplyToReviewJSONRequestBody defines body for ReplyToReview for application/json ContentType.
+type ReplyToReviewJSONRequestBody = ReplyToReviewRequest
 
 // CreateUploadJSONRequestBody defines body for CreateUpload for application/json ContentType.
 type CreateUploadJSONRequestBody = CreateUploadRequest
@@ -2016,6 +2095,9 @@ type ServerInterface interface {
 	// ReadNotification Mark a notification as read
 	// (POST /v1/notifications/{id}/read)
 	ReadNotification(c *gin.Context, id string)
+	// ReviewItem Review an item that was delivered, once
+	// (POST /v1/order-items/{id}/review)
+	ReviewItem(c *gin.Context, id string)
 	// ListOrders The user's orders, newest first
 	// (GET /v1/orders)
 	ListOrders(c *gin.Context, params ListOrdersParams)
@@ -2040,6 +2122,9 @@ type ServerInterface interface {
 	// GetProduct An active product of an approved store
 	// (GET /v1/products/{slug})
 	GetProduct(c *gin.Context, slug string)
+	// ListProductReviews Reviews of a product by its buyers, newest first
+	// (GET /v1/products/{slug}/reviews)
+	ListProductReviews(c *gin.Context, slug string, params ListProductReviewsParams)
 	// ListSimilarProducts Up to 8 other products in the same category, newest first
 	// (GET /v1/products/{slug}/similar)
 	ListSimilarProducts(c *gin.Context, slug string)
@@ -2091,6 +2176,9 @@ type ServerInterface interface {
 	// ResubmitStore Ask for approval again after a rejection
 	// (POST /v1/stores/{storeId}/resubmit)
 	ResubmitStore(c *gin.Context, storeId string)
+	// ReplyToReview Answer a review of one of the store's products, or replace the answer
+	// (PUT /v1/stores/{storeId}/reviews/{id}/reply)
+	ReplyToReview(c *gin.Context, storeId string, id string)
 	// CreateUpload Get a signed URL to upload one image
 	// (POST /v1/stores/{storeId}/uploads)
 	CreateUpload(c *gin.Context, storeId string)
@@ -3249,6 +3337,31 @@ func (siw *ServerInterfaceWrapper) ReadNotification(c *gin.Context) {
 	siw.Handler.ReadNotification(c, id)
 }
 
+// ReviewItem operation middleware
+func (siw *ServerInterfaceWrapper) ReviewItem(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ReviewItem(c, id)
+}
+
 // ListOrders operation middleware
 func (siw *ServerInterfaceWrapper) ListOrders(c *gin.Context) {
 
@@ -3549,6 +3662,50 @@ func (siw *ServerInterfaceWrapper) GetProduct(c *gin.Context) {
 	}
 
 	siw.Handler.GetProduct(c, slug)
+}
+
+// ListProductReviews operation middleware
+func (siw *ServerInterfaceWrapper) ListProductReviews(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProductReviewsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListProductReviews(c, slug, params)
 }
 
 // ListSimilarProducts operation middleware
@@ -4096,6 +4253,40 @@ func (siw *ServerInterfaceWrapper) ResubmitStore(c *gin.Context) {
 	siw.Handler.ResubmitStore(c, storeId)
 }
 
+// ReplyToReview operation middleware
+func (siw *ServerInterfaceWrapper) ReplyToReview(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "storeId" -------------
+	var storeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "storeId", c.Param("storeId"), &storeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storeId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", c.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ReplyToReview(c, storeId, id)
+}
+
 // CreateUpload operation middleware
 func (siw *ServerInterfaceWrapper) CreateUpload(c *gin.Context) {
 
@@ -4242,6 +4433,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/v1/stores/:storeId/orders/:id", wrapper.GetStoreOrder)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/orders/:id/accept", wrapper.AcceptOrder)
 	router.POST(options.BaseURL+"/v1/stores/:storeId/orders/:id/ship", wrapper.ShipOrder)
+	router.PUT(options.BaseURL+"/v1/stores/:storeId/reviews/:id/reply", wrapper.ReplyToReview)
 	router.GET(options.BaseURL+"/v1/cart", wrapper.GetCart)
 	router.DELETE(options.BaseURL+"/v1/cart/items/:variantId", wrapper.RemoveCartItem)
 	router.PUT(options.BaseURL+"/v1/cart/items/:variantId", wrapper.SetCartItem)
@@ -4257,6 +4449,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/v1/orders/:id/events", wrapper.StreamOrderEvents)
 	router.POST(options.BaseURL+"/v1/orders/:id/cancel", wrapper.CancelOrder)
 	router.POST(options.BaseURL+"/v1/orders/:id/confirm-delivery", wrapper.ConfirmDelivery)
+	router.POST(options.BaseURL+"/v1/order-items/:id/review", wrapper.ReviewItem)
 	router.GET(options.BaseURL+"/v1/notifications", wrapper.ListNotifications)
 	router.POST(options.BaseURL+"/v1/notifications/:id/read", wrapper.ReadNotification)
 	router.GET(options.BaseURL+"/v1/me/notification-preferences", wrapper.ListNotificationPreferences)
@@ -4266,6 +4459,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/v1/products/suggest", wrapper.SuggestProducts)
 	router.GET(options.BaseURL+"/v1/products/:slug", wrapper.GetProduct)
 	router.GET(options.BaseURL+"/v1/products/:slug/similar", wrapper.ListSimilarProducts)
+	router.GET(options.BaseURL+"/v1/products/:slug/reviews", wrapper.ListProductReviews)
 	router.GET(options.BaseURL+"/v1/admin/permissions", wrapper.ListPermissions)
 	router.GET(options.BaseURL+"/v1/admin/roles", wrapper.ListRoles)
 	router.POST(options.BaseURL+"/v1/admin/roles", wrapper.CreateRole)

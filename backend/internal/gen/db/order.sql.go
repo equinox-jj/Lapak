@@ -12,6 +12,33 @@ import (
 	"github.com/google/uuid"
 )
 
+const getBoughtItem = `-- name: GetBoughtItem :one
+SELECT v.product_id, o.status
+FROM order_items i
+JOIN product_variants v ON v.id = i.variant_id
+JOIN orders o ON o.id = i.order_id
+JOIN checkouts c ON c.id = o.checkout_id
+WHERE i.id = $1 AND c.user_id = $2
+`
+
+type GetBoughtItemParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+type GetBoughtItemRow struct {
+	ProductID uuid.UUID
+	Status    string
+}
+
+// An order item of this buyer.
+func (q *Queries) GetBoughtItem(ctx context.Context, arg GetBoughtItemParams) (GetBoughtItemRow, error) {
+	row := q.db.QueryRow(ctx, getBoughtItem, arg.ID, arg.UserID)
+	var i GetBoughtItemRow
+	err := row.Scan(&i.ProductID, &i.Status)
+	return i, err
+}
+
 const getOrder = `-- name: GetOrder :one
 SELECT o.id, o.checkout_id, o.store_id, o.order_number, o.status, o.shipping_address, o.shipping_service, o.subtotal, o.shipping_fee, o.discount, o.total, o.created_at, c.user_id, s.name AS store_name, s.slug AS store_slug
 FROM orders o
@@ -242,10 +269,12 @@ func (q *Queries) ListOrderHistory(ctx context.Context, arg ListOrderHistoryPara
 const listOrderItems = `-- name: ListOrderItems :many
 SELECT i.id, i.variant_id, i.product_name, i.unit_price, i.quantity, v.attributes, p.slug AS product_slug,
        COALESCE((SELECT m.object_key FROM product_images m WHERE m.product_id = p.id
-                 ORDER BY m.position, m.id LIMIT 1), '')::text AS image_key
+                 ORDER BY m.position, m.id LIMIT 1), '')::text AS image_key,
+       r.id AS review_id, r.rating, r.comment, r.seller_reply, r.created_at AS reviewed_at
 FROM order_items i
 JOIN product_variants v ON v.id = i.variant_id
 JOIN products p ON p.id = v.product_id
+LEFT JOIN reviews r ON r.order_item_id = i.id
 WHERE i.order_id = $1
 ORDER BY i.product_name, i.id
 `
@@ -259,6 +288,11 @@ type ListOrderItemsRow struct {
 	Attributes  []byte
 	ProductSlug string
 	ImageKey    string
+	ReviewID    *uuid.UUID
+	Rating      *int16
+	Comment     *string
+	SellerReply *string
+	ReviewedAt  *time.Time
 }
 
 // The name and price are those at purchase time.
@@ -280,6 +314,11 @@ func (q *Queries) ListOrderItems(ctx context.Context, orderID uuid.UUID) ([]List
 			&i.Attributes,
 			&i.ProductSlug,
 			&i.ImageKey,
+			&i.ReviewID,
+			&i.Rating,
+			&i.Comment,
+			&i.SellerReply,
+			&i.ReviewedAt,
 		); err != nil {
 			return nil, err
 		}

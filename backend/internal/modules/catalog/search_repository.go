@@ -69,7 +69,7 @@ func (r *Repository) CategoryBranch(ctx context.Context, slug string) ([]uuid.UU
 }
 
 // Listing returns ErrProductNotFound unless the product is visible. It has no
-// variants and images yet.
+// variants, images and rating yet.
 func (r *Repository) Listing(ctx context.Context, slug string) (ListingDetail, error) {
 	row, err := r.queries.GetVisibleProduct(ctx, slug)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -89,8 +89,8 @@ func (r *Repository) Listing(ctx context.Context, slug string) (ListingDetail, e
 	}, nil
 }
 
-// AddListingDetails fills in the active variants with their stock, and the
-// images.
+// AddListingDetails fills in the active variants with their stock, the images and
+// the rating.
 func (r *Repository) AddListingDetails(ctx context.Context, p *ListingDetail) error {
 	variants, err := r.queries.ListAvailableVariants(ctx, p.ID)
 	if err != nil {
@@ -114,6 +114,13 @@ func (r *Repository) AddListingDetails(ctx context.Context, p *ListingDetail) er
 	for _, row := range images {
 		p.Images = append(p.Images, Image{Key: row.ObjectKey, Position: int(row.Position)})
 	}
+
+	rating, err := r.queries.GetProductRating(ctx, p.ID)
+	if err != nil {
+		return fmt.Errorf("get product rating: %w", err)
+	}
+
+	p.Rating = Rating{Average: rating.Average, Count: int(rating.Reviews)}
 
 	return nil
 }

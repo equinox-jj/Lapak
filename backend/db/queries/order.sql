@@ -66,12 +66,23 @@ WHERE o.id = @id
 -- The name and price are those at purchase time.
 SELECT i.id, i.variant_id, i.product_name, i.unit_price, i.quantity, v.attributes, p.slug AS product_slug,
        COALESCE((SELECT m.object_key FROM product_images m WHERE m.product_id = p.id
-                 ORDER BY m.position, m.id LIMIT 1), '')::text AS image_key
+                 ORDER BY m.position, m.id LIMIT 1), '')::text AS image_key,
+       r.id AS review_id, r.rating, r.comment, r.seller_reply, r.created_at AS reviewed_at
 FROM order_items i
 JOIN product_variants v ON v.id = i.variant_id
 JOIN products p ON p.id = v.product_id
+LEFT JOIN reviews r ON r.order_item_id = i.id
 WHERE i.order_id = @order_id
 ORDER BY i.product_name, i.id;
+
+-- name: GetBoughtItem :one
+-- An order item of this buyer.
+SELECT v.product_id, o.status
+FROM order_items i
+JOIN product_variants v ON v.id = i.variant_id
+JOIN orders o ON o.id = i.order_id
+JOIN checkouts c ON c.id = o.checkout_id
+WHERE i.id = @id AND c.user_id = @user_id;
 
 -- name: ListOrderHistory :many
 -- After an entry, or everything after 0.
