@@ -25,14 +25,15 @@ type Service struct {
 	pool   *pgxpool.Pool
 	repo   *Repository
 	signer *signer
+	google *google
 
 	// dummyHash is checked when there is no account, so that login takes the
 	// same time and does not reveal which emails exist.
 	dummyHash string
 }
 
-func NewService(pool *pgxpool.Pool, repo *Repository, s *signer) *Service {
-	return &Service{pool: pool, repo: repo, signer: s, dummyHash: hashPassword("")}
+func NewService(pool *pgxpool.Pool, repo *Repository, s *signer, g *google) *Service {
+	return &Service{pool: pool, repo: repo, signer: s, google: g, dummyHash: hashPassword("")}
 }
 
 // Register creates a customer and queues their verification email.

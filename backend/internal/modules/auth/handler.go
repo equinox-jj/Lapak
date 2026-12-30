@@ -101,6 +101,32 @@ func (h *Handler) Login(c *gin.Context) {
 	writeTokens(c, tokens, err)
 }
 
+func (h *Handler) LoginWithGoogle(c *gin.Context) {
+	var req openapi.GoogleLoginRequest
+	if err := httpx.Decode(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	account, err := h.service.GoogleAccount(c.Request.Context(), req.IdToken)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	if !h.limit(c, "google", account.Email) {
+		return
+	}
+
+	var deviceName string
+	if req.DeviceName != nil {
+		deviceName = *req.DeviceName
+	}
+
+	tokens, err := h.service.LoginWithGoogle(c.Request.Context(), account, deviceName)
+	writeTokens(c, tokens, err)
+}
+
 func (h *Handler) Refresh(c *gin.Context) {
 	var req openapi.RefreshRequest
 	if err := httpx.Decode(c, &req); err != nil {

@@ -83,6 +83,7 @@ var (
 		"POST /v1/auth/register":         true,
 		"POST /v1/auth/verify-email":     true,
 		"POST /v1/auth/login":            true,
+		"POST /v1/auth/google":           true,
 		"POST /v1/auth/refresh":          true,
 		"POST /v1/auth/forgot-password":  true,
 		"POST /v1/auth/reset-password":   true,

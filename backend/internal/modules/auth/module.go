@@ -9,7 +9,7 @@ import (
 
 var (
 	// Module serves the API.
-	Module = fx.Module("auth", fx.Provide(NewRepository, newSigner, NewService, NewHandler))
+	Module = fx.Module("auth", fx.Provide(NewRepository, newSigner, newGoogle, NewService, NewHandler))
 
 	// WorkerModule handles account events in the worker.
 	WorkerModule = fx.Module("auth", fx.Provide(

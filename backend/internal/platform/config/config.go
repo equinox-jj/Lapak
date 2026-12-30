@@ -23,6 +23,11 @@ type Config struct {
 	// JWTSecret signs access tokens. Only the API needs it, so auth checks it.
 	JWTSecret string
 
+	// GoogleClientID is who Google ID tokens must be for. Empty turns off signing in
+	// with Google. Tests use their own keys instead of Google's.
+	GoogleClientID string
+	GoogleKeysURL  string
+
 	// Only the worker sends email, so mailer reports these when they are missing.
 	SMTPURL  string // smtp://user:password@host:port
 	MailFrom string
@@ -55,10 +60,13 @@ type Config struct {
 
 func Load() (Config, error) {
 	c := Config{
-		DatabaseURL:   os.Getenv("DATABASE_URL"),
-		RedisURL:      os.Getenv("REDIS_URL"),
-		HTTPAddr:      or(os.Getenv("HTTP_ADDR"), ":8080"),
-		JWTSecret:     os.Getenv("JWT_SECRET"),
+		DatabaseURL:    os.Getenv("DATABASE_URL"),
+		RedisURL:       os.Getenv("REDIS_URL"),
+		HTTPAddr:       or(os.Getenv("HTTP_ADDR"), ":8080"),
+		JWTSecret:      os.Getenv("JWT_SECRET"),
+		GoogleClientID: os.Getenv("GOOGLE_CLIENT_ID"),
+		GoogleKeysURL:  or(os.Getenv("GOOGLE_KEYS_URL"), "https://www.googleapis.com/oauth2/v3/certs"),
+
 		SMTPURL:       os.Getenv("SMTP_URL"),
 		MailFrom:      os.Getenv("MAIL_FROM"),
 		WebURL:        os.Getenv("WEB_URL"),

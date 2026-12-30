@@ -17,7 +17,12 @@ var (
 	ErrAccountSuspended   = apperr.New("ACCOUNT_SUSPENDED", "This account is suspended.")
 	ErrUnauthorized       = apperr.New("UNAUTHORIZED", "Log in to continue.")
 	ErrTokenReused        = apperr.New("TOKEN_REUSED", "This session has ended. Log in again.")
-	ErrSessionNotFound    = apperr.New("SESSION_NOT_FOUND", "This session has already ended.")
+
+	ErrGoogleFailed      = apperr.New("INVALID_CREDENTIALS", "Signing in with Google failed. Try again.")
+	ErrGoogleUnverified  = apperr.New("EMAIL_NOT_VERIFIED", "Verify your email address with Google first.")
+	ErrGoogleUnavailable = apperr.New("SERVICE_UNAVAILABLE", "Signing in with Google does not work right now.")
+
+	ErrSessionNotFound = apperr.New("SESSION_NOT_FOUND", "This session has already ended.")
 )
 
 const (
