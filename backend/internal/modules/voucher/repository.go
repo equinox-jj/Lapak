@@ -75,6 +75,31 @@ func (r *Repository) List(ctx context.Context, storeID, beforeID *uuid.UUID, lim
 	return list, nil
 }
 
+// End returns the voucher before and after, which are the same when it is already
+// over. It returns ErrVoucherNotFound unless the voucher is of this store, or of
+// the platform for nil.
+func (r *Repository) End(ctx context.Context, tx pgx.Tx, storeID *uuid.UUID, id uuid.UUID) (Voucher, Voucher, error) {
+	q := r.queries.WithTx(tx)
+	row, err := q.LockVoucherOf(ctx, db.LockVoucherOfParams{ID: id, StoreID: storeID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Voucher{}, Voucher{}, ErrVoucherNotFound
+	}
+	if err != nil {
+		return Voucher{}, Voucher{}, fmt.Errorf("lock voucher: %w", err)
+	}
+
+	before := toVoucher(row)
+	row, err = q.EndVoucher(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return before, before, nil
+	}
+	if err != nil {
+		return Voucher{}, Voucher{}, fmt.Errorf("end voucher: %w", err)
+	}
+
+	return before, toVoucher(row), nil
+}
+
 // Lock makes other checkouts with this voucher wait until the transaction ends.
 func (r *Repository) Lock(ctx context.Context, tx pgx.Tx, code string) error {
 	if err := r.queries.WithTx(tx).LockVoucher(ctx, code); err != nil {

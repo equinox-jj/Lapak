@@ -90,6 +90,56 @@ func (s *Service) List(ctx context.Context, storeID, beforeID *uuid.UUID, limit 
 	return list, false, nil
 }
 
+// EndForStore ends a voucher of this store now. Checkouts that used it keep their
+// discount. Nothing changes when it is already over.
+func (s *Service) EndForStore(ctx context.Context, storeID, id uuid.UUID) (Voucher, error) {
+	return s.end(ctx, &storeID, id, func(pgx.Tx, Voucher, Voucher) error { return nil })
+}
+
+// EndForPlatform is EndForStore for a voucher of the platform.
+func (s *Service) EndForPlatform(ctx context.Context, actorID, id uuid.UUID) (Voucher, error) {
+	return s.end(ctx, nil, id, func(tx pgx.Tx, before, after Voucher) error {
+		if after.EndsAt.Equal(before.EndsAt) {
+			return nil
+		}
+
+		return audit.Write(ctx, tx, audit.Entry{
+			ActorID:    &actorID,
+			Action:     "voucher.end",
+			EntityType: "voucher",
+			EntityID:   id.String(),
+			Before:     auditFields(before),
+			After:      auditFields(after),
+		})
+	})
+}
+
+func (s *Service) end(
+	ctx context.Context,
+	storeID *uuid.UUID,
+	id uuid.UUID,
+	record func(tx pgx.Tx, before, after Voucher) error,
+) (Voucher, error) {
+	var after Voucher
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var (
+			before Voucher
+			err    error
+		)
+
+		if before, after, err = s.repo.End(ctx, tx, storeID, id); err != nil {
+			return err
+		}
+
+		return record(tx, before, after)
+	})
+	if err != nil {
+		return Voucher{}, err
+	}
+
+	return after, nil
+}
+
 // Quote returns what the voucher takes off now. It holds nothing, so the voucher
 // can be used up before the user orders.
 func (s *Service) Quote(

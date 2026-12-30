@@ -30,11 +30,11 @@ WHERE id = @id AND email_verified_at IS NULL;
 SELECT * FROM users WHERE email = @email;
 
 -- name: InsertPasswordSession :execrows
--- Inserts nothing if the password changed since it was checked. FOR SHARE waits
--- for a reset in progress, so a reset always ends sessions of the old password.
+-- Inserts nothing if the password or status changed since it was checked. FOR SHARE
+-- waits for a reset or suspension in progress, so those always end every session.
 INSERT INTO sessions (id, user_id, refresh_token_hash, device_name, expires_at)
 SELECT @id, u.id, @refresh_token_hash, sqlc.narg(device_name), @expires_at
-FROM users u WHERE u.id = @user_id AND u.password_hash = @password_hash::text
+FROM users u WHERE u.id = @user_id AND u.password_hash = @password_hash::text AND u.status = 'active'
 FOR SHARE;
 
 -- name: GetSession :one

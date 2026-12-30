@@ -137,8 +137,8 @@ func (r *Repository) CredentialsByEmail(ctx context.Context, email string) (Cred
 	return Credentials{UserID: row.ID, Status: row.Status, PasswordHash: deref(row.PasswordHash)}, true, nil
 }
 
-// InsertPasswordSession returns ErrInvalidCredentials when the password changed
-// after creds were read.
+// InsertPasswordSession returns ErrInvalidCredentials when the password or status
+// changed after creds were read.
 func (r *Repository) InsertPasswordSession(
 	ctx context.Context,
 	id uuid.UUID,
