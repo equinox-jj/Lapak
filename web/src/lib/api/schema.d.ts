@@ -520,6 +520,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cart with current prices and stock. Empty when there is none. */
+        get: operations["getCart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cart/items/{variantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a variant or change its quantity
+         * @description Does not reserve stock. Fails with INSUFFICIENT_STOCK when fewer are available, and with ITEM_UNAVAILABLE when the variant is not sold or is from the user's own store.
+         */
+        put: operations["setCartItem"];
+        post?: never;
+        /** Remove a variant. Does nothing when the cart does not have it. */
+        delete: operations["removeCartItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cart/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a guest's cart into the user's cart after login
+         * @description Adds the quantities, up to the available stock. Leaves out items that the user cannot buy, and deletes the guest's cart, so repeating it changes nothing.
+         */
+        post: operations["mergeCart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/categories": {
         parameters: {
             query?: never;
@@ -1323,6 +1383,49 @@ export interface components {
             available: number;
             lowStockThreshold: number;
         };
+        SetCartItemRequest: {
+            quantity: number;
+        };
+        MergeCartRequest: {
+            guestToken: string;
+        };
+        CartResponse: {
+            data: components["schemas"]["Cart"];
+        };
+        Cart: {
+            /** @description The items of each store, by store name */
+            stores: components["schemas"]["CartStore"][];
+            /** @description The quantities of all items together */
+            itemCount: number;
+            subtotal: components["schemas"]["Money"];
+        };
+        /** @description The subtotal leaves out items that are no longer sold. */
+        CartStore: {
+            store: components["schemas"]["ProductStore"];
+            items: components["schemas"]["CartItem"][];
+            subtotal: components["schemas"]["Money"];
+        };
+        CartItem: {
+            /** @description UUID */
+            variantId: string;
+            sku: string;
+            attributes: {
+                [key: string]: string;
+            };
+            /** @description UUID */
+            productId: string;
+            productName: string;
+            productSlug: string;
+            /** @description Omitted when there is none */
+            imageUrl?: string;
+            price: components["schemas"]["Money"];
+            quantity: number;
+            total: components["schemas"]["Money"];
+            /** @description False when the item is no longer sold */
+            isSold: boolean;
+            /** @description How many can be bought now. May be less than quantity. */
+            available: number;
+        };
         /**
          * @default newest
          * @enum {string}
@@ -1526,7 +1629,10 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description Names the cart of a guest: a random token that the client makes, of 32 to 128 letters, digits, - or _. Required without an access token, and ignored with one. */
+        GuestToken: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -2347,6 +2453,120 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getCart: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Names the cart of a guest: a random token that the client makes, of 32 to 128 letters, digits, - or _. Required without an access token, and ignored with one. */
+                "X-Guest-Token"?: components["parameters"]["GuestToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cart */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    setCartItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Names the cart of a guest: a random token that the client makes, of 32 to 128 letters, digits, - or _. Required without an access token, and ignored with one. */
+                "X-Guest-Token"?: components["parameters"]["GuestToken"];
+            };
+            path: {
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCartItemRequest"];
+            };
+        };
+        responses: {
+            /** @description The cart */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    removeCartItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Names the cart of a guest: a random token that the client makes, of 32 to 128 letters, digits, - or _. Required without an access token, and ignored with one. */
+                "X-Guest-Token"?: components["parameters"]["GuestToken"];
+            };
+            path: {
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cart */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    mergeCart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeCartRequest"];
+            };
+        };
+        responses: {
+            /** @description The cart */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
         };
     };

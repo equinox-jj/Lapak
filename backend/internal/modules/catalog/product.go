@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
+	"github.com/equinox-jj/Lapak/backend/internal/money"
 	"github.com/equinox-jj/Lapak/backend/internal/slug"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
@@ -25,8 +26,6 @@ const (
 	maxPrice                 = 1_000_000_000_000 // leaves room for order totals
 	maxWeightGrams           = 1_000_000
 	maxLowStockThreshold     = 1_000_000
-
-	currency = "IDR"
 )
 
 // StoreProducts returns one page of a store's products and whether there are
@@ -414,8 +413,12 @@ func checkPrice(v *validate.Fields, name string, m Money) int64 {
 		return 0
 	}
 
-	if m.Currency != currency {
-		v.Add(apperr.Field{Name: name + ".currency", Code: "INVALID_FORMAT", Message: "Must be " + currency + "."})
+	if m.Currency != money.Currency {
+		v.Add(apperr.Field{
+			Name:    name + ".currency",
+			Code:    "INVALID_FORMAT",
+			Message: "Must be " + money.Currency + ".",
+		})
 	}
 
 	amount, err := strconv.ParseUint(m.Amount, 10, 63) // refuses signs, spaces and decimals
