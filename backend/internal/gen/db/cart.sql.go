@@ -83,9 +83,10 @@ func (q *Queries) GetCartVariant(ctx context.Context, arg GetCartVariantParams) 
 }
 
 const listCartItems = `-- name: ListCartItems :many
-SELECT i.variant_id, i.quantity, v.sku, v.attributes, v.price,
+SELECT i.variant_id, i.quantity, v.sku, v.attributes, v.price, v.weight_grams,
        p.id AS product_id, p.name AS product_name, p.slug AS product_slug,
        s.id AS store_id, s.name AS store_name, s.slug AS store_slug,
+       COALESCE(s.owner_id = c.user_id, false)::bool AS is_own,
        COALESCE((SELECT m.object_key FROM product_images m WHERE m.product_id = p.id
                  ORDER BY m.position, m.id LIMIT 1), '')::text AS image_key,
        (v.is_active AND p.status = 'active' AND s.status = 'approved')::bool AS is_sold,
@@ -111,12 +112,14 @@ type ListCartItemsRow struct {
 	Sku         string
 	Attributes  []byte
 	Price       int64
+	WeightGrams int32
 	ProductID   uuid.UUID
 	ProductName string
 	ProductSlug string
 	StoreID     uuid.UUID
 	StoreName   string
 	StoreSlug   string
+	IsOwn       bool
 	ImageKey    string
 	IsSold      bool
 	Available   int32
@@ -138,12 +141,14 @@ func (q *Queries) ListCartItems(ctx context.Context, arg ListCartItemsParams) ([
 			&i.Sku,
 			&i.Attributes,
 			&i.Price,
+			&i.WeightGrams,
 			&i.ProductID,
 			&i.ProductName,
 			&i.ProductSlug,
 			&i.StoreID,
 			&i.StoreName,
 			&i.StoreSlug,
+			&i.IsOwn,
 			&i.ImageKey,
 			&i.IsSold,
 			&i.Available,

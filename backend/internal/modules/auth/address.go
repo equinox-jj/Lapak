@@ -95,6 +95,12 @@ func (s *Service) Addresses(ctx context.Context, userID uuid.UUID) ([]Address, e
 	return s.repo.Addresses(ctx, userID)
 }
 
+// Address is for other modules, in their transaction. It returns
+// ErrAddressNotFound unless the user has this address.
+func (s *Service) Address(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID) (Address, error) {
+	return s.repo.Address(ctx, tx, userID, id)
+}
+
 func (s *Service) CreateAddress(ctx context.Context, userID uuid.UUID, in AddressChanges) (Address, error) {
 	var a Address
 	a.apply(in)

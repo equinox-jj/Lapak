@@ -15,6 +15,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/cart"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/catalog"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/checkout"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/store"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
@@ -35,6 +36,7 @@ type (
 	CatalogHandler   = catalog.Handler
 	InventoryHandler = inventory.Handler
 	CartHandler      = cart.Handler
+	CheckoutHandler  = checkout.Handler
 
 	// server is every endpoint in the contract. Embed each module's *Handler
 	// here; the build fails while an operation in openapi.yaml has no
@@ -49,6 +51,7 @@ type (
 		*CatalogHandler
 		*InventoryHandler
 		*CartHandler
+		*CheckoutHandler
 	}
 )
 
@@ -83,6 +86,7 @@ var (
 	// routePermissions are needed besides an access token. Keep them in step with
 	// `x-permission` in openapi.yaml, which the generator ignores.
 	routePermissions = map[string]string{
+		"POST /v1/checkouts/preview":                           "order:create",
 		"GET /v1/admin/permissions":                            "role:manage",
 		"GET /v1/admin/roles":                                  "role:manage",
 		"POST /v1/admin/roles":                                 "role:manage",
@@ -146,12 +150,15 @@ func options() fx.Option {
 		inventory.Module,
 		catalog.Module,
 		cart.Module,
+		checkout.Module,
 		fx.Provide(
 			func(s *auth.Service) access.Accounts { return s },
 			func(s *auth.Service) store.Accounts { return s },
 			func(s *access.Service) store.Access { return s },
 			func(s *store.Service) catalog.Stores { return s },
 			func(s *inventory.Service) catalog.Stock { return s },
+			func(s *auth.Service) checkout.Accounts { return s },
+			func(s *cart.Service) checkout.Carts { return s },
 		),
 		fx.Invoke(func(r *gin.Engine, s server) {
 			openapi.RegisterHandlersWithOptions(r, s, openapi.GinServerOptions{

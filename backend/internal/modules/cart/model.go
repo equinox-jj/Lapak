@@ -41,6 +41,7 @@ type (
 		ID    uuid.UUID
 		Name  string
 		Slug  string
+		IsOwn bool   // the user owns the store
 		Items []Item // by product name
 	}
 
@@ -53,6 +54,7 @@ type (
 		ProductSlug string
 		ImageKey    string // empty when the product has no image
 		Price       int64  // rupiah, now
+		WeightGrams int
 		Quantity    int
 		IsSold      bool // false when it was unpublished, blocked or deactivated
 		Available   int

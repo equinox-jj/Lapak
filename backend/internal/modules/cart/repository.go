@@ -18,7 +18,15 @@ type Repository struct{ queries *db.Queries }
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{queries: db.New(pool)} }
 
 func (r *Repository) Cart(ctx context.Context, owner Owner) (Cart, error) {
-	rows, err := r.queries.ListCartItems(ctx, db.ListCartItemsParams{
+	return readCart(ctx, r.queries, owner)
+}
+
+func (r *Repository) CartTx(ctx context.Context, tx pgx.Tx, owner Owner) (Cart, error) {
+	return readCart(ctx, r.queries.WithTx(tx), owner)
+}
+
+func readCart(ctx context.Context, q *db.Queries, owner Owner) (Cart, error) {
+	rows, err := q.ListCartItems(ctx, db.ListCartItemsParams{
 		UserID:     owner.userID,
 		GuestToken: owner.guestHash,
 	})
@@ -36,6 +44,7 @@ func (r *Repository) Cart(ctx context.Context, owner Owner) (Cart, error) {
 			ProductSlug: row.ProductSlug,
 			ImageKey:    row.ImageKey,
 			Price:       row.Price,
+			WeightGrams: int(row.WeightGrams),
 			Quantity:    int(row.Quantity),
 			IsSold:      row.IsSold,
 			Available:   int(row.Available),
@@ -47,7 +56,12 @@ func (r *Repository) Cart(ctx context.Context, owner Owner) (Cart, error) {
 		// Rows of one store follow each other.
 		last := len(cart.Stores) - 1
 		if last < 0 || cart.Stores[last].ID != row.StoreID {
-			cart.Stores = append(cart.Stores, StoreItems{ID: row.StoreID, Name: row.StoreName, Slug: row.StoreSlug})
+			cart.Stores = append(cart.Stores, StoreItems{
+				ID:    row.StoreID,
+				Name:  row.StoreName,
+				Slug:  row.StoreSlug,
+				IsOwn: row.IsOwn,
+			})
 			last++
 		}
 

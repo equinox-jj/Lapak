@@ -92,9 +92,10 @@ func (c roleClient) add(permissions string) openapi.Role {
 func newRoleCode() string { return "r" + strings.ReplaceAll(uuid.NewString(), "-", "") }
 
 // TestPermissionsAreRequired covers every route that needs a permission, so new
-// ones get a negative test by themselves (NFR-SEC-3).
+// ones get a negative test by themselves (NFR-SEC-3). The user has no role at all.
 func TestPermissionsAreRequired(t *testing.T) {
 	c := newClient(t)
+	c.exec(`DELETE FROM user_roles WHERE user_id = (SELECT id FROM users WHERE email = $1)`, c.email) // customer
 	token := c.tokens(c.login(c.email, password)).AccessToken
 	for route := range routePermissions {
 		method, path, _ := strings.Cut(route, " ")
