@@ -16,11 +16,13 @@ var (
 	ErrCheckoutNotFound = apperr.New("CHECKOUT_NOT_FOUND", "This checkout does not exist.")
 	ErrNotPending       = apperr.New("INVALID_TRANSITION", "Only an unpaid checkout can be cancelled.")
 	ErrCartEmpty        = apperr.New("CONFLICT", "Your cart is empty.")
+	ErrNotDraft         = apperr.New("INVALID_TRANSITION", "This draft was already confirmed, cancelled or is too old.")
 	ErrOwnStore         = apperr.New("ITEM_UNAVAILABLE", "You cannot buy from your own store.")
 )
 
 // Values of checkouts.status that this module compares.
 const (
+	statusDraft     = "draft"
 	statusPending   = "pending"
 	statusCancelled = "cancelled"
 )
@@ -28,6 +30,9 @@ const (
 const (
 	// TopicExpired is written when a checkout was not paid in time.
 	TopicExpired = "checkout.expired"
+
+	// TopicDrafted is written when an assistant prepared a checkout to review.
+	TopicDrafted = "checkout.drafted"
 
 	// TopicPaid is written when a checkout was paid.
 	TopicPaid = "checkout.paid"
@@ -50,7 +55,7 @@ var (
 )
 
 type (
-	// Event is the payload of TopicExpired and TopicPaid.
+	// Event is the payload of every topic above.
 	Event struct {
 		CheckoutID uuid.UUID `json:"checkoutId"`
 		UserID     uuid.UUID `json:"userId"`
@@ -99,6 +104,16 @@ type (
 		Total     int64 // rupiah
 		ExpiresAt time.Time
 		Orders    []Order // by store name
+
+		VoucherCode string // only for a draft, and may be empty
+	}
+
+	// Draft is a checkout that an assistant prepared. It holds nothing, and has no
+	// address yet.
+	Draft struct {
+		ID        uuid.UUID
+		ExpiresAt time.Time
+		Quote     Quote // with the default shipping
 	}
 
 	Order struct {

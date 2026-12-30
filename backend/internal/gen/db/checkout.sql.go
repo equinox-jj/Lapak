@@ -75,8 +75,33 @@ func (q *Queries) CloseReservations(ctx context.Context, arg CloseReservationsPa
 	return items, nil
 }
 
+const confirmDraftCheckout = `-- name: ConfirmDraftCheckout :exec
+UPDATE checkouts SET status = 'pending', total = $1, voucher_code = NULL, expires_at = now() + interval '15 minutes'
+WHERE id = $2
+`
+
+type ConfirmDraftCheckoutParams struct {
+	Total int64
+	ID    uuid.UUID
+}
+
+// From now on it is like one from InsertCheckout.
+func (q *Queries) ConfirmDraftCheckout(ctx context.Context, arg ConfirmDraftCheckoutParams) error {
+	_, err := q.db.Exec(ctx, confirmDraftCheckout, arg.Total, arg.ID)
+	return err
+}
+
+const expireDraftCheckouts = `-- name: ExpireDraftCheckouts :exec
+UPDATE checkouts SET status = 'expired' WHERE status = 'draft' AND expires_at <= now()
+`
+
+func (q *Queries) ExpireDraftCheckouts(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, expireDraftCheckouts)
+	return err
+}
+
 const getCheckout = `-- name: GetCheckout :one
-SELECT id, status, total, expires_at FROM checkouts WHERE id = $1 AND user_id = $2
+SELECT id, status, total, expires_at, voucher_code FROM checkouts WHERE id = $1 AND user_id = $2
 `
 
 type GetCheckoutParams struct {
@@ -85,10 +110,11 @@ type GetCheckoutParams struct {
 }
 
 type GetCheckoutRow struct {
-	ID        uuid.UUID
-	Status    string
-	Total     int64
-	ExpiresAt time.Time
+	ID          uuid.UUID
+	Status      string
+	Total       int64
+	ExpiresAt   time.Time
+	VoucherCode *string
 }
 
 func (q *Queries) GetCheckout(ctx context.Context, arg GetCheckoutParams) (GetCheckoutRow, error) {
@@ -99,6 +125,7 @@ func (q *Queries) GetCheckout(ctx context.Context, arg GetCheckoutParams) (GetCh
 		&i.Status,
 		&i.Total,
 		&i.ExpiresAt,
+		&i.VoucherCode,
 	)
 	return i, err
 }
@@ -316,4 +343,32 @@ type LogCheckoutOrdersParams struct {
 func (q *Queries) LogCheckoutOrders(ctx context.Context, arg LogCheckoutOrdersParams) error {
 	_, err := q.db.Exec(ctx, logCheckoutOrders, arg.ChangedBy, arg.Note, arg.CheckoutID)
 	return err
+}
+
+const saveDraftCheckout = `-- name: SaveDraftCheckout :one
+INSERT INTO checkouts (user_id, status, source, total, voucher_code, expires_at)
+VALUES ($1, 'draft', 'agent', $2, $3, now() + interval '24 hours')
+ON CONFLICT (user_id) WHERE status = 'draft'
+DO UPDATE SET total = excluded.total, voucher_code = excluded.voucher_code, expires_at = excluded.expires_at
+RETURNING id, expires_at, (xmax = 0)::bool AS is_new
+`
+
+type SaveDraftCheckoutParams struct {
+	UserID      uuid.UUID
+	Total       int64
+	VoucherCode *string
+}
+
+type SaveDraftCheckoutRow struct {
+	ID        uuid.UUID
+	ExpiresAt time.Time
+	IsNew     bool
+}
+
+// A user has one draft, which this renews (BR-PAY-3). The total is an estimate.
+func (q *Queries) SaveDraftCheckout(ctx context.Context, arg SaveDraftCheckoutParams) (SaveDraftCheckoutRow, error) {
+	row := q.db.QueryRow(ctx, saveDraftCheckout, arg.UserID, arg.Total, arg.VoucherCode)
+	var i SaveDraftCheckoutRow
+	err := row.Scan(&i.ID, &i.ExpiresAt, &i.IsNew)
+	return i, err
 }

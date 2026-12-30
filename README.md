@@ -32,6 +32,15 @@ port in `docker-compose.yml` bound to `0.0.0.0`. For images, do the same with th
 `STORAGE_PUBLIC_URL=http://<address>:9102` in `.env`. For payments, do it with the `payments` port 9300 and
 `PAYMENT_PUBLIC_URL`.
 
+## Connect an AI assistant
+
+Assistants connect over MCP with a token from `POST /v1/me/agent-tokens`. They can search, fill the cart and draft a
+checkout, depending on the scopes of the token. Only the user can order and pay. With Claude Code:
+
+```sh
+claude mcp add --transport http lapak http://localhost:8090/mcp --header "Authorization: Bearer <secret>"
+```
+
 ## Work on it
 
 ```sh

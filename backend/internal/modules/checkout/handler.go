@@ -15,6 +15,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/money"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/idempotency"
 )
 
@@ -22,10 +23,21 @@ type Handler struct {
 	service    *Service
 	canceller  *Canceller
 	idempotent *idempotency.Runner
+	webURL     string
 }
 
-func NewHandler(service *Service, canceller *Canceller, idempotent *idempotency.Runner) *Handler {
-	return &Handler{service: service, canceller: canceller, idempotent: idempotent}
+func NewHandler(
+	service *Service,
+	canceller *Canceller,
+	idempotent *idempotency.Runner,
+	cfg config.Config,
+) *Handler {
+	return &Handler{
+		service:    service,
+		canceller:  canceller,
+		idempotent: idempotent,
+		webURL:     strings.TrimSuffix(cfg.WebURL, "/"),
+	}
 }
 
 func (h *Handler) PreviewCheckout(c *gin.Context) {
@@ -93,6 +105,73 @@ func (h *Handler) CreateCheckout(c *gin.Context, params openapi.CreateCheckoutPa
 	httpx.JSON(c.Writer, res.Status, body)
 }
 
+func (h *Handler) DraftCheckout(c *gin.Context) {
+	var req openapi.DraftCheckoutRequest
+	if err := httpx.Decode(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	var code string
+	if req.VoucherCode != nil {
+		code = strings.TrimSpace(*req.VoucherCode)
+	}
+
+	draft, err := h.service.Draft(c.Request.Context(), httpx.CurrentIdentity(c).UserID, code)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	httpx.JSON(c.Writer, http.StatusCreated, openapi.CheckoutDraftResponse{Data: openapi.CheckoutDraft{
+		Id:        draft.ID.String(),
+		ReviewUrl: h.webURL + "/checkout/" + draft.ID.String() + "/review",
+		ExpiresAt: draft.ExpiresAt.UTC(),
+		Preview:   quoteBody(draft.Quote),
+	}})
+}
+
+func (h *Handler) ConfirmCheckout(c *gin.Context, id string, params openapi.ConfirmCheckoutParams) {
+	checkoutID, err := uuid.Parse(id)
+	if err != nil {
+		httpx.Fail(c, ErrCheckoutNotFound)
+		return
+	}
+
+	var req openapi.CheckoutRequest
+	if err := httpx.Decode(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	in, err := input(req)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	userID := httpx.CurrentIdentity(c).UserID
+	res, err := h.idempotent.Run(c.Request.Context(), idempotency.Request{
+		UserID:    userID,
+		Key:       params.IdempotencyKey,
+		Operation: "POST /v1/checkouts/" + checkoutID.String() + "/confirm",
+		Body:      req,
+	}, func(ctx context.Context, tx pgx.Tx) (int, any, error) {
+		confirmed, err := h.service.Confirm(ctx, tx, userID, checkoutID, in)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		return http.StatusOK, openapi.CheckoutResponse{Data: checkoutBody(confirmed)}, nil
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	httpx.JSON(c.Writer, res.Status, res.Body)
+}
+
 func (h *Handler) GetCheckout(c *gin.Context, id string) {
 	checkoutID, err := uuid.Parse(id)
 	if err != nil {
@@ -132,6 +211,9 @@ func checkoutBody(k Checkout) openapi.Checkout {
 		Total:     money.Body(k.Total),
 		ExpiresAt: k.ExpiresAt.UTC(),
 		Orders:    make([]openapi.CheckoutOrder, len(k.Orders)),
+	}
+	if k.VoucherCode != "" {
+		body.VoucherCode = &k.VoucherCode
 	}
 
 	for i, o := range k.Orders {

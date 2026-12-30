@@ -37,8 +37,8 @@ func newExpiryJob(c *Canceller) schedule.Job {
 	return schedule.Job{Name: "expire checkouts", Every: time.Minute, Run: c.ExpireDue}
 }
 
-// Cancel ends the user's unpaid checkout with all its orders (BR-ORD-2). It does
-// nothing when that was done before. The reason may be empty.
+// Cancel ends the user's draft, or their unpaid checkout with all its orders
+// (BR-ORD-2). It does nothing when that was done before. The reason may be empty.
 func (c *Canceller) Cancel(ctx context.Context, userID, id uuid.UUID, reason string) error {
 	to := cancelled
 	if reason != "" {
@@ -54,6 +54,8 @@ func (c *Canceller) Cancel(ctx context.Context, userID, id uuid.UUID, reason str
 		switch locked.Status {
 		case statusPending:
 			return c.end(ctx, tx, id, to, &userID)
+		case statusDraft:
+			return c.repo.CancelDraft(ctx, tx, id)
 		case statusCancelled:
 			return nil
 		default:
@@ -62,8 +64,9 @@ func (c *Canceller) Cancel(ctx context.Context, userID, id uuid.UUID, reason str
 	})
 }
 
-// ExpireDue ends every checkout that was not paid in time (BR-PAY-2). Each has
-// its own transaction, so one that fails does not stop the others.
+// ExpireDue ends every checkout that was not paid in time (BR-PAY-2), and every
+// draft that was not confirmed in time. Each checkout has its own transaction, so
+// one that fails does not stop the others.
 func (c *Canceller) ExpireDue(ctx context.Context) error {
 	var (
 		failed = []uuid.UUID{}
@@ -88,6 +91,10 @@ func (c *Canceller) ExpireDue(ctx context.Context) error {
 		}
 
 		count++
+	}
+
+	if err := c.repo.ExpireDrafts(ctx, c.pool); err != nil {
+		errs = append(errs, err)
 	}
 
 	if count > 0 {

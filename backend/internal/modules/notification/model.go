@@ -20,13 +20,14 @@ const (
 	OrderUpdate Type = "order_update" // for buyers
 	StoreOrder  Type = "store_order"  // for the people of a store
 	LowStock    Type = "low_stock"    // for the people of a store
+	AgentDraft  Type = "agent_draft"  // for buyers with an assistant
 
 	InApp Channel = "in_app"
 	Email Channel = "email"
 )
 
 var (
-	types    = []Type{OrderUpdate, StoreOrder, LowStock}
+	types    = []Type{OrderUpdate, StoreOrder, LowStock, AgentDraft}
 	channels = []Channel{InApp, Email}
 )
 

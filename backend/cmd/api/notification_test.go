@@ -88,7 +88,7 @@ func TestNotificationPreferences(t *testing.T) {
 		s.expect(w, 200, "")
 
 		var res openapi.NotificationPreferencesResponse
-		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || len(res.Data) != 6 {
+		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || len(res.Data) != 8 {
 			t.Fatalf("got %s, %v", w.Body, err)
 		}
 

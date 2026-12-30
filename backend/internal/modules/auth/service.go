@@ -136,8 +136,8 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	})
 }
 
-// ResetPassword also ends every session and cancels other reset links, in case
-// someone else has access to the account.
+// ResetPassword also ends every session and agent token, and cancels other reset
+// links, in case someone else has access to the account.
 func (s *Service) ResetPassword(ctx context.Context, token, password string) error {
 	if problem := checkNewPassword(password); problem != nil {
 		return apperr.Validation(problem...)
@@ -156,7 +156,7 @@ func (s *Service) ResetPassword(ctx context.Context, token, password string) err
 			return err
 		}
 
-		if err := s.repo.RevokeUserSessions(ctx, tx, userID); err != nil {
+		if err := s.repo.RevokeAccess(ctx, tx, userID); err != nil {
 			return err
 		}
 

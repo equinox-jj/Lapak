@@ -209,6 +209,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/agent-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent tokens that still work, newest first */
+        get: operations["listAgentTokens"];
+        put?: never;
+        /**
+         * Give an AI assistant limited access
+         * @description The assistant sends the secret as a bearer token, to the MCP server at /mcp or to the operations with an x-agent-scope. Every other operation refuses it with AGENT_FORBIDDEN.
+         */
+        post: operations["createAgentToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/agent-tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop an agent token at once */
+        delete: operations["revokeAgentToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/addresses": {
         parameters: {
             query?: never;
@@ -765,6 +805,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/checkouts/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare a checkout of the cart for the user to review
+         * @description Only for agent tokens. Orders nothing and holds no stock. The user has 24 hours to confirm it, and gets a notification. There is one draft per user: drafting again renews it. Fails when a preview would.
+         */
+        post: operations["draftCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/checkouts/{id}": {
         parameters: {
             query?: never;
@@ -784,6 +844,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/checkouts/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Order what an assistant drafted
+         * @description Works like creating a checkout: it orders what is in the cart now, at current prices, and only this request decides the voucher. A draft that was confirmed, cancelled or is too old gives INVALID_TRANSITION.
+         */
+        post: operations["confirmCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/checkouts/{id}/cancel": {
         parameters: {
             query?: never;
@@ -796,7 +878,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel an unpaid checkout with all its orders
+         * Cancel an unpaid checkout with all its orders, or a draft
          * @description Releases the stock. Does nothing when the checkout is already cancelled.
          */
         post: operations["cancelCheckout"];
@@ -2157,6 +2239,54 @@ export interface components {
             service: components["schemas"]["ShippingService"];
         };
         /** @enum {string} */
+        AgentScope: "catalog:read" | "cart:write" | "checkout:draft";
+        CreateAgentTokenRequest: {
+            /**
+             * @description Which assistant
+             * @example Claude
+             */
+            name: string;
+            scopes: components["schemas"]["AgentScope"][];
+            /** @default 30 */
+            expiresInDays: number;
+        };
+        AgentTokensResponse: {
+            data: components["schemas"]["AgentToken"][];
+        };
+        AgentToken: {
+            /** @description UUID */
+            id: string;
+            name: string;
+            scopes: components["schemas"]["AgentScope"][];
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        NewAgentTokenResponse: {
+            data: components["schemas"]["NewAgentToken"];
+        };
+        NewAgentToken: {
+            token: components["schemas"]["AgentToken"];
+            /** @description Show it once. It cannot be read again. */
+            secret: string;
+        };
+        DraftCheckoutRequest: {
+            voucherCode?: string;
+        };
+        CheckoutDraftResponse: {
+            data: components["schemas"]["CheckoutDraft"];
+        };
+        CheckoutDraft: {
+            /** @description UUID */
+            id: string;
+            /** @description Where the user confirms it in the web app */
+            reviewUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+            preview: components["schemas"]["CheckoutPreview"];
+        };
+        /** @enum {string} */
         CheckoutStatus: "draft" | "pending" | "paid" | "expired" | "cancelled";
         /** @enum {string} */
         OrderStatus: "awaiting_payment" | "paid" | "processing" | "shipped" | "delivered" | "completed" | "cancelled";
@@ -2184,10 +2314,10 @@ export interface components {
             variantId?: string;
         };
         /**
-         * @description order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store.
+         * @description order_update is for buyers. store_order (new and cancelled orders) and low_stock are for the people of a store. agent_draft is a checkout that an assistant prepared.
          * @enum {string}
          */
-        NotificationType: "order_update" | "store_order" | "low_stock";
+        NotificationType: "order_update" | "store_order" | "low_stock" | "agent_draft";
         /** @enum {string} */
         NotificationChannel: "in_app" | "email";
         NotificationPreferencesResponse: {
@@ -2364,10 +2494,12 @@ export interface components {
             total: components["schemas"]["Money"];
             /**
              * Format: date-time
-             * @description Until when it can be paid
+             * @description Until when it can be paid, or confirmed for a draft
              */
             expiresAt: string;
-            /** @description One per store, by store name */
+            /** @description What the assistant chose. Only for a draft. */
+            voucherCode?: string;
+            /** @description One per store, by store name. Empty for a draft. */
             orders: components["schemas"]["CheckoutOrder"][];
         };
         /** @enum {string} */
@@ -2941,6 +3073,79 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Session ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    listAgentTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Without the secrets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTokensResponse"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    createAgentToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAgentTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. This is the only time the secret is shown. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewAgentTokenResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    revokeAgentToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -3901,6 +4106,35 @@ export interface operations {
             422: components["responses"]["Problem"];
         };
     };
+    draftCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftCheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutDraftResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
     getCheckout: {
         parameters: {
             query?: never;
@@ -3924,6 +4158,41 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    confirmCheckout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID that the client makes for each attempt and sends again when it retries. For 24 hours, the same key and body give the first response again. The same key with another request fails with IDEMPOTENCY_MISMATCH. A request that failed can be corrected and sent with the same key. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description The checkout, ready to pay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     cancelCheckout: {

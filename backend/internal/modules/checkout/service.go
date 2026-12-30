@@ -93,6 +93,72 @@ func (s *Service) Preview(ctx context.Context, userID uuid.UUID, in Input) (Quot
 // cart stays as it is, so that the user can order again when the checkout
 // expires.
 func (s *Service) Create(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in Input) (Checkout, error) {
+	return s.order(ctx, tx, userID, in, func(total int64) (uuid.UUID, error) {
+		return s.repo.Insert(ctx, tx, userID, total)
+	})
+}
+
+// Draft prepares a checkout of the user's cart for them to confirm (BR-PAY-3). The
+// user gets a notification, but not when it renews the draft they have.
+func (s *Service) Draft(ctx context.Context, userID uuid.UUID, voucherCode string) (Draft, error) {
+	var draft Draft
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := s.checkVerified(ctx, tx, userID); err != nil {
+			return err
+		}
+
+		quote, err := s.quoteItems(ctx, tx, userID, Input{})
+		if err != nil {
+			return err
+		}
+
+		if voucherCode != "" {
+			discount, err := s.vouchers.Quote(ctx, tx, userID, voucherCode, quote.spending())
+			if err != nil {
+				return err
+			}
+
+			quote.apply(discount)
+		}
+
+		var isNew bool
+		if draft, isNew, err = s.repo.SaveDraft(ctx, tx, userID, quote, voucherCode); err != nil || !isNew {
+			return err
+		}
+
+		return outbox.Write(ctx, tx, TopicDrafted, Event{CheckoutID: draft.ID, UserID: userID})
+	})
+	if err != nil {
+		return Draft{}, err
+	}
+
+	return draft, nil
+}
+
+// Confirm is Create for a draft. It orders what is in the cart now.
+func (s *Service) Confirm(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID, in Input) (Checkout, error) {
+	locked, err := s.repo.Lock(ctx, tx, userID, id)
+	if err != nil {
+		return Checkout{}, err
+	}
+
+	if locked.Status != statusDraft || locked.IsLate {
+		return Checkout{}, ErrNotDraft
+	}
+
+	return s.order(ctx, tx, userID, in, func(total int64) (uuid.UUID, error) {
+		return id, s.repo.ConfirmDraft(ctx, tx, id, total)
+	})
+}
+
+// order does the work of Create. begin returns the pending checkout for the orders.
+func (s *Service) order(
+	ctx context.Context,
+	tx pgx.Tx,
+	userID uuid.UUID,
+	in Input,
+	begin func(total int64) (uuid.UUID, error),
+) (Checkout, error) {
 	quote, address, err := s.quote(ctx, tx, userID, in)
 	if err != nil {
 		return Checkout{}, err
@@ -115,8 +181,12 @@ func (s *Service) Create(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in In
 		quote.apply(discount)
 	}
 
-	id, err := s.repo.Insert(ctx, tx, userID, address, quote)
+	id, err := begin(quote.Total())
 	if err != nil {
+		return Checkout{}, err
+	}
+
+	if err := s.repo.InsertOrders(ctx, tx, userID, id, address, quote); err != nil {
 		return Checkout{}, err
 	}
 
@@ -185,13 +255,8 @@ func (s *Service) MarkPaid(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID)
 // quote checks everything that a checkout needs besides the voucher, and returns
 // the address too.
 func (s *Service) quote(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in Input) (Quote, auth.Address, error) {
-	verified, err := s.accounts.EmailVerifiedTx(ctx, tx, userID)
-	if err != nil {
+	if err := s.checkVerified(ctx, tx, userID); err != nil {
 		return Quote{}, auth.Address{}, err
-	}
-
-	if !verified {
-		return Quote{}, auth.Address{}, ErrEmailNotVerified
 	}
 
 	if err := in.check(); err != nil {
@@ -203,13 +268,30 @@ func (s *Service) quote(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in Inp
 		return Quote{}, auth.Address{}, err
 	}
 
-	contents, err := s.carts.UserCart(ctx, tx, userID)
+	quote, err := s.quoteItems(ctx, tx, userID, in)
+	return quote, address, err
+}
+
+func (s *Service) checkVerified(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	verified, err := s.accounts.EmailVerifiedTx(ctx, tx, userID)
 	if err != nil {
-		return Quote{}, auth.Address{}, err
+		return err
 	}
 
-	quote, err := quoteCart(contents, in)
-	return quote, address, err
+	if !verified {
+		return ErrEmailNotVerified
+	}
+
+	return nil
+}
+
+func (s *Service) quoteItems(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in Input) (Quote, error) {
+	contents, err := s.carts.UserCart(ctx, tx, userID)
+	if err != nil {
+		return Quote{}, err
+	}
+
+	return quoteCart(contents, in)
 }
 
 // check finds what is wrong without looking at the cart.

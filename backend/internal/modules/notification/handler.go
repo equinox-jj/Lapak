@@ -112,7 +112,7 @@ func (h *Handler) SetNotificationPreference(c *gin.Context) {
 		v.Add(apperr.Field{
 			Name:    "type",
 			Code:    "INVALID_FORMAT",
-			Message: "Must be order_update, store_order or low_stock.",
+			Message: "Must be order_update, store_order, low_stock or agent_draft.",
 		})
 	}
 
