@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -112,20 +111,6 @@ func (r *Repository) AssignPlatformRole(ctx context.Context, tx pgx.Tx, userID u
 
 	if n == 0 {
 		return fmt.Errorf("assign role %s: no such platform role", code)
-	}
-
-	return nil
-}
-
-func (r *Repository) InsertEvent(ctx context.Context, tx pgx.Tx, topic string, event any) error {
-	payload, err := json.Marshal(event)
-	if err != nil {
-		return fmt.Errorf("encode %s event: %w", topic, err)
-	}
-
-	err = r.queries.WithTx(tx).InsertOutboxEvent(ctx, db.InsertOutboxEventParams{Topic: topic, Payload: payload})
-	if err != nil {
-		return fmt.Errorf("insert %s event: %w", topic, err)
 	}
 
 	return nil

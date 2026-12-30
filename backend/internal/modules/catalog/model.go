@@ -76,12 +76,13 @@ type (
 	}
 
 	Variant struct {
-		ID          uuid.UUID
-		SKU         string
-		Attributes  map[string]string
-		Price       int64 // rupiah
-		WeightGrams int
-		IsActive    bool
+		ID                uuid.UUID
+		SKU               string
+		Attributes        map[string]string
+		Price             int64 // rupiah
+		WeightGrams       int
+		IsActive          bool
+		LowStockThreshold int // not read for the public catalog
 	}
 
 	Image struct {
@@ -126,8 +127,9 @@ type (
 
 	// VariantChanges holds nil for fields that stay the same.
 	VariantChanges struct {
-		Price    *Money
-		IsActive *bool
+		Price             *Money
+		IsActive          *bool
+		LowStockThreshold *int
 	}
 
 	// ProductFilter holds nil for filters that are not used.

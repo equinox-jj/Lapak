@@ -117,25 +117,6 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) (I
 	return i, err
 }
 
-const insertStock = `-- name: InsertStock :exec
-WITH stock AS (
-    INSERT INTO inventory (variant_id, on_hand) VALUES ($1, $2)
-)
-INSERT INTO stock_movements (variant_id, quantity, reason)
-SELECT $1, $2, 'restock' WHERE $2::int > 0
-`
-
-type InsertStockParams struct {
-	VariantID uuid.UUID
-	Quantity  int32
-}
-
-// The first stock of a new variant, with its movement.
-func (q *Queries) InsertStock(ctx context.Context, arg InsertStockParams) error {
-	_, err := q.db.Exec(ctx, insertStock, arg.VariantID, arg.Quantity)
-	return err
-}
-
 const insertVariant = `-- name: InsertVariant :one
 INSERT INTO product_variants (product_id, sku, attributes, price, weight_grams)
 VALUES ($1, $2, $3, $4, $5)
@@ -341,26 +322,35 @@ func (q *Queries) ListStoreProducts(ctx context.Context, arg ListStoreProductsPa
 }
 
 const listVariants = `-- name: ListVariants :many
-SELECT id, product_id, sku, attributes, price, weight_grams, is_active FROM product_variants WHERE product_id = ANY($1::uuid[]) ORDER BY sku
+SELECT v.id, v.product_id, v.sku, v.attributes, v.price, v.weight_grams, v.is_active, n.low_stock_threshold
+FROM product_variants v JOIN inventory n ON n.variant_id = v.id
+WHERE v.product_id = ANY($1::uuid[])
+ORDER BY v.sku
 `
 
-func (q *Queries) ListVariants(ctx context.Context, productIds []uuid.UUID) ([]ProductVariant, error) {
+type ListVariantsRow struct {
+	ProductVariant    ProductVariant
+	LowStockThreshold int32
+}
+
+func (q *Queries) ListVariants(ctx context.Context, productIds []uuid.UUID) ([]ListVariantsRow, error) {
 	rows, err := q.db.Query(ctx, listVariants, productIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ProductVariant{}
+	items := []ListVariantsRow{}
 	for rows.Next() {
-		var i ProductVariant
+		var i ListVariantsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.ProductID,
-			&i.Sku,
-			&i.Attributes,
-			&i.Price,
-			&i.WeightGrams,
-			&i.IsActive,
+			&i.ProductVariant.ID,
+			&i.ProductVariant.ProductID,
+			&i.ProductVariant.Sku,
+			&i.ProductVariant.Attributes,
+			&i.ProductVariant.Price,
+			&i.ProductVariant.WeightGrams,
+			&i.ProductVariant.IsActive,
+			&i.LowStockThreshold,
 		); err != nil {
 			return nil, err
 		}

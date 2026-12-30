@@ -24,6 +24,7 @@ const (
 	maxAttributeLen          = 50
 	maxPrice                 = 1_000_000_000_000 // leaves room for order totals
 	maxWeightGrams           = 1_000_000
+	maxLowStockThreshold     = 1_000_000
 
 	currency = "IDR"
 )
@@ -88,7 +89,7 @@ func (s *Service) CreateProduct(ctx context.Context, storeID uuid.UUID, in Produ
 		}
 
 		for _, variant := range variants {
-			if _, err := s.repo.InsertVariant(ctx, tx, p.ID, variant); err != nil {
+			if _, err := s.insertVariant(ctx, tx, p.ID, variant); err != nil {
 				return err
 			}
 		}
@@ -189,7 +190,7 @@ func (s *Service) CreateVariant(ctx context.Context, storeID, productID uuid.UUI
 			return ErrTooManyVariants
 		}
 
-		created, err = s.repo.InsertVariant(ctx, tx, productID, variant)
+		created, err = s.insertVariant(ctx, tx, productID, variant)
 		if err != nil {
 			return err
 		}
@@ -211,6 +212,13 @@ func (s *Service) UpdateVariant(ctx context.Context, storeID, id uuid.UUID, in V
 
 	if in.Price != nil {
 		price = checkPrice(&v, "price", *in.Price)
+	}
+	if t := in.LowStockThreshold; t != nil && (*t < 0 || *t > maxLowStockThreshold) {
+		v.Add(apperr.Field{
+			Name:    "lowStockThreshold",
+			Code:    "OUT_OF_RANGE",
+			Message: "Must be from 0 to " + strconv.Itoa(maxLowStockThreshold) + ".",
+		})
 	}
 	if err := v.Err(); err != nil {
 		return Variant{}, err
@@ -246,6 +254,13 @@ func (s *Service) UpdateVariant(ctx context.Context, storeID, id uuid.UUID, in V
 
 		if p.Status == statusActive && !hasActiveVariant(p) {
 			return ErrLastVariant
+		}
+
+		if in.LowStockThreshold != nil {
+			variant.LowStockThreshold = *in.LowStockThreshold
+			if err := s.stock.SetLowStockThreshold(ctx, tx, id, variant.LowStockThreshold); err != nil {
+				return err
+			}
 		}
 
 		updated = *variant
@@ -307,6 +322,17 @@ func (s *Service) insertProduct(ctx context.Context, tx pgx.Tx, storeID uuid.UUI
 		err = fmt.Errorf("product slug %s is taken", p.Slug)
 	}
 
+	return created, err
+}
+
+// insertVariant adds a variant without any units in stock.
+func (s *Service) insertVariant(ctx context.Context, tx pgx.Tx, productID uuid.UUID, v Variant) (Variant, error) {
+	created, err := s.repo.InsertVariant(ctx, tx, productID, v)
+	if err != nil {
+		return Variant{}, err
+	}
+
+	created.LowStockThreshold, err = s.stock.Open(ctx, tx, created.ID)
 	return created, err
 }
 

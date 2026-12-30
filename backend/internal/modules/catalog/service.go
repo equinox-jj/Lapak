@@ -25,16 +25,32 @@ type (
 		IsApproved(ctx context.Context, id uuid.UUID) (bool, error)
 	}
 
+	// Stock is the part of the inventory module that the catalog needs.
+	Stock interface {
+		// Open must follow the insert of every variant. It returns the low-stock
+		// threshold.
+		Open(ctx context.Context, tx pgx.Tx, variantID uuid.UUID) (int, error)
+		Restock(ctx context.Context, tx pgx.Tx, variantID uuid.UUID, quantity int) error
+		SetLowStockThreshold(ctx context.Context, tx pgx.Tx, variantID uuid.UUID, threshold int) error
+	}
+
 	Service struct {
 		pool   *pgxpool.Pool
 		repo   *Repository
 		stores Stores
+		stock  Stock
 		files  *storage.Storage
 	}
 )
 
-func NewService(pool *pgxpool.Pool, repo *Repository, stores Stores, files *storage.Storage) *Service {
-	return &Service{pool: pool, repo: repo, stores: stores, files: files}
+func NewService(
+	pool *pgxpool.Pool,
+	repo *Repository,
+	stores Stores,
+	stock Stock,
+	files *storage.Storage,
+) *Service {
+	return &Service{pool: pool, repo: repo, stores: stores, stock: stock, files: files}
 }
 
 // Categories returns every category by name, not yet as a tree.

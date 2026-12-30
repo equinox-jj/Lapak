@@ -14,6 +14,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/modules/access"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/auth"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/catalog"
+	"github.com/equinox-jj/Lapak/backend/internal/modules/inventory"
 	"github.com/equinox-jj/Lapak/backend/internal/modules/store"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/observability"
@@ -52,12 +53,14 @@ func run() (err error) {
 		auth.Module,
 		access.Module,
 		store.Module, // opens the demo store on start
+		inventory.Module,
 		catalog.Module,
 		fx.Provide(
 			func(s *auth.Service) access.Accounts { return s },
 			func(s *auth.Service) store.Accounts { return s },
 			func(s *access.Service) store.Access { return s },
 			func(s *store.Service) catalog.Stores { return s },
+			func(s *inventory.Service) catalog.Stock { return s },
 		),
 		fx.Populate(&cfg, &stores, &goods),
 	)

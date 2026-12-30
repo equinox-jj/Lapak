@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/outbox"
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
@@ -56,7 +57,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 			return err
 		}
 
-		return s.repo.InsertEvent(ctx, tx, TopicUserRegistered, UserEvent{UserID: user.ID})
+		return outbox.Write(ctx, tx, TopicUserRegistered, UserEvent{UserID: user.ID})
 	})
 	if err != nil {
 		return User{}, err
@@ -131,7 +132,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	}
 
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		return s.repo.InsertEvent(ctx, tx, TopicPasswordResetRequested, UserEvent{UserID: creds.UserID})
+		return outbox.Write(ctx, tx, TopicPasswordResetRequested, UserEvent{UserID: creds.UserID})
 	})
 }
 
