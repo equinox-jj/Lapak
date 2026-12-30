@@ -8,13 +8,17 @@ import (
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/storage"
 )
 
 type Handler struct {
 	service *Service
+	files   *storage.Storage
 }
 
-func NewHandler(service *Service) *Handler { return &Handler{service: service} }
+func NewHandler(service *Service, files *storage.Storage) *Handler {
+	return &Handler{service: service, files: files}
+}
 
 func (h *Handler) ListCategories(c *gin.Context) {
 	categories, err := h.service.Categories(c.Request.Context())

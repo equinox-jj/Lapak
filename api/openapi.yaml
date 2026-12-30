@@ -451,6 +451,63 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/products/{id}/images:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setProductImages
+      summary: Set the images of a product, in order
+      description: >-
+        Replaces the whole list, so it adds, removes and reorders images. Upload
+        new images first. A published product keeps at least one.
+      tags: [Products]
+      x-permission: product:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetProductImagesRequest" }
+      responses:
+        "200":
+          description: The changed product
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreProductResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/stores/{storeId}/uploads:
+    parameters:
+      - { name: storeId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: createUpload
+      summary: Get a signed URL to upload one image
+      description: >-
+        Send the file to uploadUrl with PUT and the returned headers. Then add
+        its key to a product. The URL works once; ask for a new one to replace a
+        file.
+      tags: [Products]
+      x-permission: product:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateUploadRequest" }
+      responses:
+        "200":
+          description: Where to send the file
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UploadResponse" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/stores/{storeId}/variants/{id}:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -1225,6 +1282,38 @@ components:
       properties:
         price: { $ref: "#/components/schemas/Money" }
         isActive: { type: boolean }
+    SetProductImagesRequest:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          description: Keys of uploads by this store, first image first
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string }
+    CreateUploadRequest:
+      type: object
+      required: [contentType, size]
+      properties:
+        contentType: { type: string, description: "image/jpeg, image/png or image/webp", example: image/jpeg }
+        size: { type: integer, minimum: 1, maximum: 5242880, description: Exact size of the file in bytes }
+    UploadResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Upload" }
+    Upload:
+      type: object
+      required: [key, uploadUrl, headers, expiresAt]
+      properties:
+        key: { type: string }
+        uploadUrl: { type: string }
+        headers:
+          type: object
+          description: Send these with the file, unchanged
+          additionalProperties: { type: string }
+        expiresAt: { type: string, format: date-time }
     StoreProductResponse:
       type: object
       required: [data]
@@ -1277,8 +1366,9 @@ components:
         isActive: { type: boolean }
     ProductImage:
       type: object
-      required: [url, position]
+      required: [key, url, position]
       properties:
+        key: { type: string, description: Identifies the image when setting the list }
         url: { type: string }
         position: { type: integer, description: The first image has the lowest }
     Pagination:

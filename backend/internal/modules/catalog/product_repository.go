@@ -158,6 +158,21 @@ func (r *Repository) UpdateVariant(ctx context.Context, tx pgx.Tx, v Variant) er
 	return nil
 }
 
+// SetImages replaces the images of a product. It returns ErrImageUsed when one
+// belongs to another product.
+func (r *Repository) SetImages(ctx context.Context, tx pgx.Tx, productID uuid.UUID, keys []string) error {
+	q := r.queries.WithTx(tx)
+	if err := q.DeleteImages(ctx, productID); err != nil {
+		return fmt.Errorf("delete images: %w", err)
+	}
+
+	if err := q.InsertImages(ctx, db.InsertImagesParams{ProductID: productID, ObjectKeys: keys}); err != nil {
+		return productError("insert images", err)
+	}
+
+	return nil
+}
+
 // addDetails fills in the variants and images.
 func addDetails(ctx context.Context, q *db.Queries, products []Product) error {
 	ids := make([]uuid.UUID, len(products))
@@ -189,7 +204,7 @@ func addDetails(ctx context.Context, q *db.Queries, products []Product) error {
 
 	for _, row := range images {
 		p := byID[row.ProductID]
-		p.Images = append(p.Images, Image{URL: row.Url, Position: int(row.Position)})
+		p.Images = append(p.Images, Image{Key: row.ObjectKey, Position: int(row.Position)})
 	}
 
 	return nil
@@ -202,6 +217,8 @@ func productError(action string, err error) error {
 			return ErrCategoryNotFound
 		case "product_variants_sku_key":
 			return ErrSKUTaken
+		case "product_images_object_key_key":
+			return ErrImageUsed
 		}
 	}
 

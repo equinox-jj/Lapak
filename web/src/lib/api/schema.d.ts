@@ -388,6 +388,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stores/{storeId}/products/{id}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the images of a product, in order
+         * @description Replaces the whole list, so it adds, removes and reorders images. Upload new images first. A published product keeps at least one.
+         */
+        put: operations["setProductImages"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stores/{storeId}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a signed URL to upload one image
+         * @description Send the file to uploadUrl with PUT and the returned headers. Then add its key to a product. The URL works once; ask for a new one to replace a file.
+         */
+        post: operations["createUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stores/{storeId}/variants/{id}": {
         parameters: {
             query?: never;
@@ -1023,6 +1068,32 @@ export interface components {
             price?: components["schemas"]["Money"];
             isActive?: boolean;
         };
+        SetProductImagesRequest: {
+            /** @description Keys of uploads by this store, first image first */
+            keys: string[];
+        };
+        CreateUploadRequest: {
+            /**
+             * @description image/jpeg, image/png or image/webp
+             * @example image/jpeg
+             */
+            contentType: string;
+            /** @description Exact size of the file in bytes */
+            size: number;
+        };
+        UploadResponse: {
+            data: components["schemas"]["Upload"];
+        };
+        Upload: {
+            key: string;
+            uploadUrl: string;
+            /** @description Send these with the file, unchanged */
+            headers: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            expiresAt: string;
+        };
         StoreProductResponse: {
             data: components["schemas"]["StoreProduct"];
         };
@@ -1068,6 +1139,8 @@ export interface components {
             isActive: boolean;
         };
         ProductImage: {
+            /** @description Identifies the image when setting the list */
+            key: string;
             url: string;
             /** @description The first image has the lowest */
             position: number;
@@ -1770,6 +1843,70 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    setProductImages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetProductImagesRequest"];
+            };
+        };
+        responses: {
+            /** @description The changed product */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreProductResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    createUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Where to send the file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
         };
     };
