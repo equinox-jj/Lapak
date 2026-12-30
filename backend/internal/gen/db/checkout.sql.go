@@ -283,7 +283,7 @@ func (q *Queries) ListCheckoutOrders(ctx context.Context, checkoutID uuid.UUID) 
 }
 
 const lockCheckout = `-- name: LockCheckout :one
-SELECT status, total, (expires_at <= now())::bool AS is_late FROM checkouts
+SELECT status, total, expires_at, (expires_at <= now())::bool AS is_late FROM checkouts
 WHERE id = $1 AND user_id = $2
 FOR UPDATE
 `
@@ -294,15 +294,21 @@ type LockCheckoutParams struct {
 }
 
 type LockCheckoutRow struct {
-	Status string
-	Total  int64
-	IsLate bool
+	Status    string
+	Total     int64
+	ExpiresAt time.Time
+	IsLate    bool
 }
 
 func (q *Queries) LockCheckout(ctx context.Context, arg LockCheckoutParams) (LockCheckoutRow, error) {
 	row := q.db.QueryRow(ctx, lockCheckout, arg.ID, arg.UserID)
 	var i LockCheckoutRow
-	err := row.Scan(&i.Status, &i.Total, &i.IsLate)
+	err := row.Scan(
+		&i.Status,
+		&i.Total,
+		&i.ExpiresAt,
+		&i.IsLate,
+	)
 	return i, err
 }
 

@@ -163,7 +163,12 @@ func (r *Repository) Lock(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID) 
 		return Locked{}, fmt.Errorf("lock checkout: %w", err)
 	}
 
-	return Locked{Status: row.Status, Total: row.Total, IsLate: row.IsLate}, nil
+	return Locked{
+		Status:    row.Status,
+		Total:     row.Total,
+		IsLate:    row.IsLate,
+		ExpiresAt: row.ExpiresAt,
+	}, nil
 }
 
 // LockExpired returns an unpaid checkout whose time is up and its user, or zero

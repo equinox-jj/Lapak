@@ -76,6 +76,7 @@ func (s *Service) Pay(ctx context.Context, userID, checkoutID, key uuid.UUID, me
 		Amount:    p.Amount,
 		Method:    p.Method,
 		ReturnURL: s.webURL + "/checkout/" + p.CheckoutID.String(),
+		ExpiresAt: p.ExpiresAt,
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "create payment at the provider", "error", err, "paymentId", p.ID)
@@ -120,10 +121,12 @@ func (s *Service) prepare(ctx context.Context, want Payment) (Payment, error) {
 
 		if ok {
 			p = found
+			p.ExpiresAt = locked.ExpiresAt
 			return nil
 		}
 
 		p = want
+		p.ExpiresAt = locked.ExpiresAt
 		p.Amount = locked.Total
 		inserted, err := s.repo.Insert(ctx, tx, s.provider.Name(), p)
 		if err == nil && !inserted { // the key was just used for another checkout
@@ -200,6 +203,8 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, event Event) (problem st
 	}
 
 	switch {
+	case event.Status == statusPending:
+		return "", nil
 	case event.Status == statusFailed:
 		return "", s.repo.Fail(ctx, tx, p.ID)
 	case event.Status != statusSucceeded:

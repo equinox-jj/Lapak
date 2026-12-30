@@ -31,6 +31,7 @@ const paymentSecret = "payment-secret-for-the-integration-tests"
 func TestMain(m *testing.M) {
 	_ = os.Setenv("PAYMENT_SECRET", paymentSecret)
 	_ = os.Setenv("PAYMENT_URL", "http://127.0.0.1:1") // nothing answers
+	_ = os.Unsetenv("MIDTRANS_SERVER_KEY")
 	os.Exit(m.Run())
 }
 

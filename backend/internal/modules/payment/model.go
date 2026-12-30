@@ -2,7 +2,9 @@ package payment
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -17,6 +19,9 @@ var (
 	ErrInvalidSignature = apperr.New("INVALID_SIGNATURE", "The signature is not valid for this body.")
 	ErrInvalidEvent     = apperr.New("BAD_REQUEST", "The body is not an event of this provider.")
 )
+
+// ErrRefundByHand is returned by a Provider that cannot send this money back.
+var ErrRefundByHand = errors.New("the provider cannot refund this payment method")
 
 // Values of payments.status.
 const (
@@ -41,6 +46,7 @@ type (
 		// not send.
 		ParseEvent(header http.Header, body []byte) (Event, error)
 
+		// Refund returns ErrRefundByHand when someone has to transfer the money.
 		Refund(ctx context.Context, refund Refund) error
 	}
 
@@ -49,6 +55,7 @@ type (
 		Amount    int64 // rupiah, as all amounts
 		Method    string
 		ReturnURL string // where the customer goes after paying
+		ExpiresAt time.Time
 	}
 
 	// Page is where the customer pays.
@@ -62,13 +69,14 @@ type (
 		ID        string
 		PaymentID uuid.UUID // zero when the reference is not one of ours
 		Ref       string
-		Status    string // succeeded or failed; others are not used
+		Status    string // succeeded, failed, or pending when it changes nothing
 		Amount    int64
 	}
 
 	Refund struct {
 		ID     uuid.UUID
 		Ref    string // of the payment
+		Method string
 		Amount int64
 	}
 
@@ -79,7 +87,8 @@ type (
 		Method     string
 		Amount     int64
 		Status     string
-		URL        string // empty until the provider answered
+		URL        string    // empty until the provider answered
+		ExpiresAt  time.Time // of the checkout, only set when there is no URL yet
 	}
 
 	refundRequested struct {

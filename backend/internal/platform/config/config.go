@@ -46,6 +46,13 @@ type Config struct {
 	PaymentURL    string
 	PaymentSecret string
 
+	// With a server key, Midtrans takes the payments instead. It signs its webhooks
+	// with the other key. The URLs are those of its sandbox unless they are set.
+	MidtransServerKey    string
+	MidtransSignatureKey string
+	MidtransSnapURL      string
+	MidtransAPIURL       string
+
 	// WebURL starts the links in emails and the page to return to after paying.
 	WebURL string
 
@@ -82,6 +89,11 @@ func Load() (Config, error) {
 
 		PaymentURL:    os.Getenv("PAYMENT_URL"),
 		PaymentSecret: os.Getenv("PAYMENT_SECRET"),
+
+		MidtransServerKey:    os.Getenv("MIDTRANS_SERVER_KEY"),
+		MidtransSignatureKey: os.Getenv("MIDTRANS_SIGNATURE_KEY"),
+		MidtransSnapURL:      or(os.Getenv("MIDTRANS_SNAP_URL"), "https://app.sandbox.midtrans.com"),
+		MidtransAPIURL:       or(os.Getenv("MIDTRANS_API_URL"), "https://api.sandbox.midtrans.com"),
 
 		DemoSellerEmail:    os.Getenv("DEMO_SELLER_EMAIL"),
 		DemoSellerPassword: os.Getenv("DEMO_SELLER_PASSWORD"),
