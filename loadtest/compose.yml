@@ -9,7 +9,10 @@ x-server: &server
   ports: !reset []
 
 services:
-  api: { <<: *server, mem_limit: 512m }
+  api:
+    <<: *server
+    mem_limit: 512m
+    environment: { RATE_LIMITS: "off" } # every request comes from one address
   worker: { <<: *server, mem_limit: 256m }
   payments: { <<: *server, mem_limit: 128m }
   redis: { <<: *server, mem_limit: 256m }

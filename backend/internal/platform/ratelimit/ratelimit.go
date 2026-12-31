@@ -16,7 +16,12 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/apperr"
 )
 
-const redisTimeout = 2 * time.Second
+const (
+	redisTimeout = 2 * time.Second
+
+	// failOpenTimeout is shorter, because every request waits for it when Redis hangs.
+	failOpenTimeout = 500 * time.Millisecond
+)
 
 var Module = fx.Module("ratelimit", fx.Provide(New))
 
@@ -31,6 +36,10 @@ type Rule struct {
 	Name   string
 	Max    int64
 	Window time.Duration
+
+	// FailOpen allows requests while Redis cannot be reached, instead of refusing
+	// them.
+	FailOpen bool
 }
 
 // hit counts a request and returns the count and the milliseconds left. It is a
@@ -44,10 +53,15 @@ return {count, redis.call('PTTL', KEYS[1])}
 `)
 
 // Allow counts a request by the client that identity describes, such as an IP
-// and an email. It returns RATE_LIMITED over the limit, and SERVICE_UNAVAILABLE
-// when Redis cannot be reached: it fails closed (NFR-REL-6).
+// and an email. It returns RATE_LIMITED over the limit. When Redis cannot be
+// reached it returns SERVICE_UNAVAILABLE, unless the rule fails open (NFR-REL-6).
 func (l *Limiter) Allow(ctx context.Context, rule Rule, identity ...string) error {
-	ctx, cancel := context.WithTimeout(ctx, redisTimeout)
+	timeout := redisTimeout
+	if rule.FailOpen {
+		timeout = failOpenTimeout
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	result, err := hit.Run(ctx, l.redis, []string{key(rule, identity)}, rule.Window.Milliseconds()).Int64Slice()
@@ -56,6 +70,10 @@ func (l *Limiter) Allow(ctx context.Context, rule Rule, identity ...string) erro
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "rate limit check failed", "rule", rule.Name, "error", err)
+		if rule.FailOpen {
+			return nil
+		}
+
 		return apperr.New("SERVICE_UNAVAILABLE", "Try again in a moment.")
 	}
 

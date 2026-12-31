@@ -20,6 +20,7 @@ func TestRoutesMatchContract(t *testing.T) {
 		Security   *[]map[string]any
 		Permission string `yaml:"x-permission"`
 		Scope      string `yaml:"x-agent-scope"`
+		Responses  map[string]any
 	}
 
 	var spec struct {
@@ -53,6 +54,13 @@ func TestRoutesMatchContract(t *testing.T) {
 			}
 
 			route := method + " " + strings.NewReplacer("{", ":", "}", "").Replace(path) // as Gin writes it
+			_, limited := op.Responses["429"]
+			authLimited := unlimitedRoutes[route] && strings.HasPrefix(path, "/v1/auth/") &&
+				path != "/v1/auth/verify-email" && path != "/v1/auth/refresh"
+			if want := !unlimitedRoutes[route] || authLimited; limited != want {
+				t.Errorf("%s: a 429 response in the contract is %t, want %t", route, limited, want)
+			}
+
 			if op.Security != nil {
 				// An empty item means that no access token is needed.
 				if len(*op.Security) == 0 {

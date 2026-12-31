@@ -12,6 +12,8 @@ info:
 # user must have it for that store; elsewhere only platform roles count.
 # `x-agent-scope` names the scope that lets an agent token use an operation. All
 # others refuse agent tokens, also the public ones.
+# Requests are limited per minute: 60 per network without an access token, 120 per
+# user with one, and 10 per user for ordering and paying together. Auth has its own.
 security:
   - bearerAuth: []
 paths:
@@ -144,6 +146,7 @@ paths:
         "204": { description: Session ended }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/auth/forgot-password:
     post:
       operationId: forgotPassword
@@ -186,6 +189,7 @@ paths:
         "200": { $ref: "#/components/responses/Me" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     patch:
       operationId: updateMe
       summary: Change the profile. Fields that are left out stay the same.
@@ -201,6 +205,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/me/sessions:
     get:
       operationId: listSessions
@@ -214,6 +219,7 @@ paths:
               schema: { $ref: "#/components/schemas/SessionsResponse" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/me/sessions/{id}:
     delete:
       operationId: revokeSession
@@ -226,6 +232,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/me/agent-tokens:
     get:
       operationId: listAgentTokens
@@ -239,6 +246,7 @@ paths:
               schema: { $ref: "#/components/schemas/AgentTokensResponse" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: createAgentToken
       summary: Give an AI assistant limited access
@@ -261,6 +269,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/me/agent-tokens/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -273,6 +282,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/me/addresses:
     get:
       operationId: listAddresses
@@ -286,6 +296,7 @@ paths:
               schema: { $ref: "#/components/schemas/AddressesResponse" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: createAddress
       summary: Add an address. A user can have 20.
@@ -308,6 +319,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/me/addresses/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -331,6 +343,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     delete:
       operationId: deleteAddress
       summary: Delete an address. Deleting the default leaves no default.
@@ -340,6 +353,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores:
     post:
       operationId: createStore
@@ -363,6 +377,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/mine:
     get:
       operationId: listMyStores
@@ -376,6 +391,7 @@ paths:
               schema: { $ref: "#/components/schemas/StoresResponse" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/by-slug/{slug}:
     parameters:
       - { name: slug, in: path, required: true, schema: { type: string } }
@@ -391,6 +407,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PublicStoreResponse" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -418,6 +435,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/resubmit:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -438,6 +456,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/products:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -461,6 +480,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: createProduct
       summary: Add a product as a draft
@@ -483,6 +503,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/products/{id}:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -513,6 +534,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/products/{id}/variants:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -539,6 +561,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/products/{id}/images:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -568,6 +591,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/uploads:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -596,6 +620,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/variants/{id}:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -623,6 +648,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/inventory:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -650,6 +676,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/inventory/{variantId}/adjust:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -677,6 +704,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/summary:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -706,6 +734,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/orders:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -730,6 +759,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/orders/{id}:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -748,6 +778,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/orders/{id}/accept:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -767,6 +798,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/orders/{id}/ship:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -793,6 +825,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/reviews/{id}/reply:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -818,6 +851,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/vouchers:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -840,6 +874,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: createStoreVoucher
       summary: Add a voucher for items of this store
@@ -862,6 +897,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/stores/{storeId}/vouchers/{id}/end:
     parameters:
       - { name: storeId, in: path, required: true, schema: { type: string } }
@@ -881,6 +917,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/cart:
     get:
       operationId: getCart
@@ -898,6 +935,7 @@ paths:
               schema: { $ref: "#/components/schemas/CartResponse" }
         "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/cart/items/{variantId}:
     parameters:
       - { name: variantId, in: path, required: true, schema: { type: string } }
@@ -928,6 +966,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     delete:
       operationId: removeCartItem
       summary: Remove a variant. Does nothing when the cart does not have it.
@@ -945,6 +984,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/cart/merge:
     post:
       operationId: mergeCart
@@ -967,6 +1007,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/checkouts/preview:
     post:
       operationId: previewCheckout
@@ -993,6 +1034,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/checkouts:
     post:
       operationId: createCheckout
@@ -1023,6 +1065,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/checkouts/draft:
     post:
       operationId: draftCheckout
@@ -1049,6 +1092,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/checkouts/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1066,6 +1110,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/checkouts/{id}/confirm:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1096,6 +1141,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/checkouts/{id}/cancel:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1111,6 +1157,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/checkouts/{id}/pay:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1143,6 +1190,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         "502": { $ref: "#/components/responses/Problem" }
   /v1/webhooks/payments/{provider}:
     parameters:
@@ -1188,6 +1236,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/orders/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1205,6 +1254,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/orders/{id}/events:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1231,6 +1281,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/orders/{id}/cancel:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1259,6 +1310,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/orders/{id}/confirm-delivery:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1278,6 +1330,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/order-items/{id}/review:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1304,6 +1357,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/notifications:
     get:
       operationId: listNotifications
@@ -1322,6 +1376,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/notifications/{id}/read:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1333,6 +1388,7 @@ paths:
         "204": { description: Read }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/me/notification-preferences:
     get:
       operationId: listNotificationPreferences
@@ -1345,6 +1401,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/NotificationPreferencesResponse" }
         "401": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     put:
       operationId: setNotificationPreference
       summary: Turn one type on or off on one channel
@@ -1360,6 +1417,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/banners:
     get:
       operationId: listActiveBanners
@@ -1372,6 +1430,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BannersResponse" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/categories:
     get:
       operationId: listCategories
@@ -1384,6 +1443,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CategoryTreeResponse" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/products:
     get:
       operationId: listProducts
@@ -1417,6 +1477,7 @@ paths:
               schema: { $ref: "#/components/schemas/ProductPageResponse" }
         "400": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/products/suggest:
     get:
       operationId: suggestProducts
@@ -1433,6 +1494,7 @@ paths:
               schema: { $ref: "#/components/schemas/SuggestionsResponse" }
         "400": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/products/{slug}:
     parameters:
       - { name: slug, in: path, required: true, schema: { type: string } }
@@ -1449,6 +1511,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProductResponse" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/products/{slug}/similar:
     parameters:
       - { name: slug, in: path, required: true, schema: { type: string } }
@@ -1464,6 +1527,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProductSummariesResponse" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/products/{slug}/reviews:
     parameters:
       - { name: slug, in: path, required: true, schema: { type: string } }
@@ -1484,6 +1548,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/permissions:
     get:
       operationId: listPermissions
@@ -1498,6 +1563,7 @@ paths:
               schema: { $ref: "#/components/schemas/PermissionsResponse" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/roles:
     get:
       operationId: listRoles
@@ -1512,6 +1578,7 @@ paths:
               schema: { $ref: "#/components/schemas/RolesResponse" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: createRole
       summary: Add a role
@@ -1535,6 +1602,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/roles/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1560,6 +1628,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     delete:
       operationId: deleteRole
       summary: Delete a role. System roles and roles in use are refused.
@@ -1571,6 +1640,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/users:
     get:
       operationId: listUsers
@@ -1594,6 +1664,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/users/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1623,6 +1694,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/users/{id}/roles:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1640,6 +1712,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: assignRole
       summary: Give a user a role. It applies on their next request.
@@ -1664,6 +1737,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/users/{id}/roles/{assignmentId}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1679,6 +1753,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/stores:
     get:
       operationId: listStores
@@ -1699,6 +1774,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/stores/{id}/{action}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1732,6 +1808,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/products:
     get:
       operationId: listAdminProducts
@@ -1753,6 +1830,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/products/{id}/block:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1775,6 +1853,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/products/{id}/unblock:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1789,6 +1868,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/vouchers:
     get:
       operationId: listVouchers
@@ -1808,6 +1888,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: createVoucher
       summary: Add a voucher for items of every store
@@ -1829,6 +1910,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/vouchers/{id}/end:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1847,6 +1929,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/banners:
     get:
       operationId: listBanners
@@ -1866,6 +1949,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: createBanner
       summary: Add a banner
@@ -1886,6 +1970,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/banners/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1899,6 +1984,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/categories:
     post:
       operationId: createCategory
@@ -1922,6 +2008,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/categories/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1947,6 +2034,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     delete:
       operationId: deleteCategory
       summary: Delete a category. One with subcategories or products is refused.
@@ -1958,6 +2046,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/admin/audit-logs:
     get:
       operationId: listAuditLogs
@@ -1982,6 +2071,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 components:
   parameters:
     GuestToken:

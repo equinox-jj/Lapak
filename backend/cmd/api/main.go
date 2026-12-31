@@ -56,6 +56,9 @@ type (
 	// implementation.
 	server struct {
 		fx.In
+		Config  config.Config
+		Limiter *ratelimit.Limiter
+
 		*httpserver.Health
 		*AuthHandler
 		*AccessHandler
@@ -184,20 +187,25 @@ var (
 	}
 )
 
-// guard refuses requests without the access their route needs.
+// guard refuses requests over the rate limit or without the access their route
+// needs. Users are counted by their ID, so it authenticates them first.
 func (s server) guard(c *gin.Context) {
 	route := c.Request.Method + " " + c.FullPath()
-	if agent.HasToken(c) {
+	isAgent := agent.HasToken(c)
+	isGuest := publicRoutes[route] || guestRoutes[route] && c.GetHeader("Authorization") == ""
+
+	switch {
+	case isAgent:
 		s.AuthenticateAgent(c, agentRoutes[route])
-		return
+	case !isGuest:
+		s.Authenticate(c)
 	}
-
-	if publicRoutes[route] || guestRoutes[route] && c.GetHeader("Authorization") == "" {
-		return
-	}
-
-	s.Authenticate(c)
 	if c.IsAborted() {
+		return
+	}
+
+	s.limit(c, route)
+	if c.IsAborted() || isAgent || isGuest {
 		return
 	}
 
