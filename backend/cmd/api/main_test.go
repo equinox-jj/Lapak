@@ -16,10 +16,12 @@ import (
 
 // Needs DATABASE_URL (migrated) and REDIS_URL; see `make test-integration`.
 // TestMain keeps the accounts of a local .env out of the tests, which make their own.
+// It turns the rate limits off, because some tests order more often than a person may.
 func TestMain(m *testing.M) {
 	_ = os.Setenv("WEB_URL", "http://web.test")
 	_ = os.Setenv("PAYMENT_SECRET", paymentSecret)
 	_ = os.Setenv("PAYMENT_URL", "http://127.0.0.1:1") // nothing answers
+	_ = os.Setenv("RATE_LIMITS", "off")
 	_ = os.Unsetenv("MIDTRANS_SERVER_KEY")
 	_ = os.Unsetenv("GOOGLE_CLIENT_ID")
 	_ = os.Unsetenv("ADMIN_EMAIL")

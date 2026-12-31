@@ -20,6 +20,10 @@ type Config struct {
 	RedisURL   string
 	HTTPAddr   string
 
+	// RateLimitsOff counts requests but refuses none, for the load test. The limits
+	// on signing in stay.
+	RateLimitsOff bool
+
 	// JWTSecret signs access tokens. Only the API needs it, so auth checks it.
 	JWTSecret string
 
@@ -105,6 +109,14 @@ func Load() (Config, error) {
 	}
 	if c.RedisURL == "" {
 		errs = append(errs, errors.New("REDIS_URL is required"))
+	}
+
+	switch v := os.Getenv("RATE_LIMITS"); v {
+	case "", "on":
+	case "off":
+		c.RateLimitsOff = true
+	default:
+		errs = append(errs, fmt.Errorf("RATE_LIMITS must be on or off, got %q", v))
 	}
 
 	n, err := strconv.ParseInt(or(os.Getenv("DB_MAX_CONNS"), "10"), 10, 32)
