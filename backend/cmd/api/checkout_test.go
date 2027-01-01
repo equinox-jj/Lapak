@@ -329,6 +329,41 @@ func TestCheckoutRetries(t *testing.T) {
 	}
 }
 
+func TestUnpaidCheckoutLimit(t *testing.T) {
+	seller, b := newSellerClient(t), newBuyer(t)
+	boot := seller.stocked("Boot", 1000, 50)
+	b.cart(b.set(boot, 1))
+
+	responses := make([]*httptest.ResponseRecorder, 10)
+	var wg sync.WaitGroup
+	for i := range responses {
+		wg.Go(func() { responses[i] = b.order(uuid.NewString(), "") })
+	}
+	wg.Wait()
+
+	var created []openapi.Checkout
+	for _, w := range responses {
+		if w.Code == 201 {
+			created = append(created, b.checkout(w, 201))
+		} else {
+			b.expect(w, 409, "CONFLICT")
+		}
+	}
+
+	if _, reserved := seller.levels(boot); len(created) != 3 || reserved != 3 {
+		t.Fatalf("%d checkouts, %d reserved", len(created), reserved)
+	}
+
+	// Another buyer is not held back, and an ended checkout makes room.
+	other := newBuyer(t)
+	other.cart(other.set(boot, 1))
+	other.checkout(other.order(uuid.NewString(), ""), 201)
+
+	b.expect(b.sendKeyed("POST", "/v1/checkouts/"+created[0].Id+"/cancel", b.token, "", ""), 204, "")
+	b.checkout(b.order(uuid.NewString(), ""), 201)
+	b.expect(b.order(uuid.NewString(), ""), 409, "CONFLICT")
+}
+
 // TestManyBuyersFewItems is NFR-REL-1. It calls the service, because signing in
 // 500 users takes too long.
 func TestManyBuyersFewItems(t *testing.T) {

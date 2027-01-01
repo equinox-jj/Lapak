@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -275,6 +276,55 @@ func TestOrderStream(t *testing.T) {
 
 	other.expect(other.onOrder("GET", "/"+id+"/events"), 404, "ORDER_NOT_FOUND")
 	p.expect(p.onOrder("GET", "/x/events"), 404, "ORDER_NOT_FOUND")
+}
+
+func TestStreamLimit(t *testing.T) {
+	seller, p := newSellerClient(t), newPayer(t)
+	server := httptest.NewServer(p.engine)
+	t.Cleanup(server.Close)
+	id := p.paid(seller.stocked("Boot", 1000, 5), 1).Orders[0].Id
+
+	get := func(ctx context.Context) *http.Response {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, "GET", server.URL+"/v1/orders/"+id+"/events", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		req.Header.Set("Authorization", "Bearer "+p.token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(func() { _ = res.Body.Close() })
+		return res
+	}
+
+	first, leave := context.WithCancel(t.Context())
+	defer leave()
+
+	get(first) //nolint:bodyclose // get closes it
+	for range 4 {
+		if res := get(t.Context()); res.StatusCode != 200 { //nolint:bodyclose // get closes it
+			t.Fatalf("got %d", res.StatusCode)
+		}
+	}
+
+	res := get(t.Context()) //nolint:bodyclose // get closes it
+	if res.StatusCode != 429 || res.Header.Get("Retry-After") == "" {
+		t.Fatalf("got %d, Retry-After %q", res.StatusCode, res.Header.Get("Retry-After"))
+	}
+
+	leave() // which the server notices a moment later
+	end := time.Now().Add(5 * time.Second)
+	for get(t.Context()).StatusCode != 200 { //nolint:bodyclose // get closes it
+		if time.Now().After(end) {
+			t.Fatal("a closed stream still counts")
+		}
+
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // Open streams must not keep the API from stopping.

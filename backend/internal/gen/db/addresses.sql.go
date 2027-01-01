@@ -150,7 +150,7 @@ const lockUser = `-- name: LockUser :exec
 SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE
 `
 
-// Makes changes to one user's addresses take turns.
+// Makes changes to one user's addresses take turns, and so do their checkouts.
 func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockUser, id)
 	return err

@@ -59,6 +59,43 @@ func TestAuthRateLimits(t *testing.T) {
 	}
 }
 
+func TestAuthLimitOfOneNetwork(t *testing.T) {
+	t.Setenv("RATE_LIMITS", "on")
+	c := newClient(t)
+	c.newIP()
+
+	// Another email each time. The operations share the limit.
+	for i := range 30 {
+		email := uuid.NewString() + "@example.com"
+		operation, body := "login", `{"email":"`+email+`","password":"wrong-password"}`
+		if i%2 == 1 {
+			operation, body = "forgot-password", `{"email":"`+email+`"}`
+		}
+
+		if w := c.post(operation, "", body); w.Code == 429 {
+			t.Fatalf("limited after %d requests", i)
+		}
+	}
+
+	c.expect(c.login(c.email, password), 429, "RATE_LIMITED")
+	c.newIP()
+	c.expect(c.login(c.email, password), 200, "")
+}
+
+func TestAuthLimitOfOneAccount(t *testing.T) {
+	c := newClient(t)
+	for range 20 {
+		c.newIP()
+		for range 5 {
+			c.expect(c.login(c.email, "wrong-password"), 401, "INVALID_CREDENTIALS")
+		}
+	}
+
+	c.newIP()
+	c.expect(c.login(c.email, password), 429, "RATE_LIMITED")
+	c.expect(c.post("forgot-password", "", `{"email":"`+c.email+`"}`), 204, "")
+}
+
 func TestAuthIsRefusedWithoutRedis(t *testing.T) {
 	c := newClient(t)
 	t.Setenv("REDIS_URL", "redis://127.0.0.1:1/0")

@@ -66,14 +66,18 @@ func TestSignerNeedsALongSecret(t *testing.T) {
 }
 
 func TestVerifyPassword(t *testing.T) {
-	hash := hashPassword("correct-horse-battery")
+	hash, err := hashPassword(t.Context(), "correct-horse-battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for password, want := range map[string]bool{"correct-horse-battery": true, "wrong": false, "": false} {
-		if got, err := verifyPassword(password, hash); err != nil || got != want {
+		if got, err := verifyPassword(t.Context(), password, hash); err != nil || got != want {
 			t.Errorf("%q: got %v %v", password, got, err)
 		}
 	}
 
-	if _, err := verifyPassword("x", "$2a$10$bcrypt"); err == nil {
+	if _, err := verifyPassword(t.Context(), "x", "$2a$10$bcrypt"); err == nil {
 		t.Error("accepted another hash format")
 	}
 }

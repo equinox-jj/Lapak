@@ -76,8 +76,12 @@ func TestRegisterInputValidate(t *testing.T) {
 
 func TestHashPassword(t *testing.T) {
 	const password = "correct-horse-battery"
-	hash := hashPassword(password)
-	if hash == hashPassword(password) {
+	hash, err := hashPassword(t.Context(), password)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if other, err := hashPassword(t.Context(), password); err != nil || other == hash {
 		t.Error("two hashes share a salt")
 	}
 

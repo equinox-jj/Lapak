@@ -1,6 +1,7 @@
 package order
 
 import (
+	"fmt"
 	"slices"
 	"time"
 
@@ -11,8 +12,16 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
-// ErrOrderNotFound is also for orders of other users and stores.
-var ErrOrderNotFound = apperr.New("ORDER_NOT_FOUND", "This order does not exist.")
+var (
+	// ErrOrderNotFound is also for orders of other users and stores.
+	ErrOrderNotFound = apperr.New("ORDER_NOT_FOUND", "This order does not exist.")
+
+	errTooManyStreams = &apperr.Error{
+		Code:       "RATE_LIMITED",
+		Detail:     fmt.Sprintf("You can follow at most %d orders at once.", maxStreams),
+		RetryAfter: 30 * time.Second,
+	}
+)
 
 // Status is a value of orders.status.
 type Status string

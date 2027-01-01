@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"go.uber.org/fx"
 )
@@ -127,6 +128,14 @@ func Load() (Config, error) {
 		errs = append(errs, fmt.Errorf("RATE_LIMITS must be on or off, got %q", v))
 	}
 
+	switch v := os.Getenv("APP_ENV"); v {
+	case "", "development":
+	case "production":
+		errs = append(errs, c.checkProduction()...)
+	default:
+		errs = append(errs, fmt.Errorf("APP_ENV must be development or production, got %q", v))
+	}
+
 	n, err := strconv.ParseInt(or(os.Getenv("DB_MAX_CONNS"), "10"), 10, 32)
 	if err != nil || n < 1 {
 		errs = append(errs, fmt.Errorf("DB_MAX_CONNS must be a positive number, got %q", os.Getenv("DB_MAX_CONNS")))
@@ -134,6 +143,37 @@ func Load() (Config, error) {
 
 	c.DBMaxConns = int32(n)
 	return c, errors.Join(errs...)
+}
+
+// exampleSecrets are in .env.example, which everyone can read.
+var exampleSecrets = []struct{ name, value string }{
+	{"DATABASE_URL", ":lapak-local@"},
+	{"JWT_SECRET", "local-development-only"},
+	{"PAYMENT_SECRET", "local-development-only"},
+	{"STORAGE_SECRET_KEY", "lapak-local"},
+	{"ADMIN_PASSWORD", "local-admin-password"},
+	{"DEMO_SELLER_PASSWORD", "local-seller-password"},
+}
+
+// checkProduction finds settings that are only safe on a developer's machine.
+func (c Config) checkProduction() []error {
+	var errs []error
+	if c.MidtransServerKey == "" {
+		errs = append(errs, errors.New(
+			"MIDTRANS_SERVER_KEY is required in production, because anyone can pay in the simulator"))
+	}
+
+	if c.RateLimitsOff {
+		errs = append(errs, errors.New("RATE_LIMITS cannot be off in production"))
+	}
+
+	for _, secret := range exampleSecrets {
+		if strings.Contains(os.Getenv(secret.name), secret.value) {
+			errs = append(errs, fmt.Errorf("%s must not be the value of .env.example in production", secret.name))
+		}
+	}
+
+	return errs
 }
 
 func or(v, fallback string) string {

@@ -838,7 +838,7 @@ export interface paths {
         put?: never;
         /**
          * Order everything in the cart
-         * @description Adds one order per store and holds the stock for 15 minutes. All of it happens or nothing. The cart keeps its items.
+         * @description Adds one order per store and holds the stock for 15 minutes. All of it happens or nothing. The cart keeps its items. A user with 3 unpaid checkouts gets CONFLICT until one is paid, cancelled or expired.
          */
         post: operations["createCheckout"];
         delete?: never;
@@ -899,7 +899,7 @@ export interface paths {
         put?: never;
         /**
          * Order what an assistant drafted
-         * @description Works like creating a checkout: it orders what is in the cart now, at current prices, and only this request decides the voucher. A draft that was confirmed, cancelled or is too old gives INVALID_TRANSITION.
+         * @description Works like creating a checkout: it orders what is in the cart now, at current prices, and only this request decides the voucher. The limit on unpaid checkouts is the same. A draft that was confirmed, cancelled or is too old gives INVALID_TRANSITION.
          */
         post: operations["confirmCheckout"];
         delete?: never;
@@ -1021,7 +1021,7 @@ export interface paths {
         };
         /**
          * Follow the status of an order as it changes
-         * @description Server-sent events. Each has the type `status`, an ID and an OrderEvent as its data. It starts with every status so far, or with those after Last-Event-ID. The server ends the stream after 15 minutes at most; connect again with a current access token.
+         * @description Server-sent events. Each has the type `status`, an ID and an OrderEvent as its data. It starts with every status so far, or with those after Last-Event-ID. The server ends the stream after 15 minutes at most; connect again with a current access token. A user with 5 open streams gets RATE_LIMITED.
          */
         get: operations["streamOrderEvents"];
         put?: never;

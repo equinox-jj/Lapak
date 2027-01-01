@@ -94,7 +94,10 @@ export function checkout(buyers) {
   const { token, address } = buyers[__VU % users];
   const body = JSON.stringify({ addressId: address });
   done(http.post(`${api}/checkouts/preview`, body, params("preview checkout", token)), 200);
-  done(http.post(`${api}/checkouts`, body, params("create checkout", token, { "Idempotency-Key": crypto.randomUUID() })), 201);
+  const res = http.post(`${api}/checkouts`, body, params("create checkout", token, { "Idempotency-Key": crypto.randomUUID() }));
+  // A user can have only 3 unpaid checkouts.
+  if (res.status === 201) http.post(`${api}/checkouts/${res.json("data.id")}/cancel`, null, params("cancel checkout", token));
+  done(res, 201);
 }
 
 export function reads(buyers) {

@@ -32,6 +32,12 @@ port in `docker-compose.yml` bound to `0.0.0.0`. For images, do the same with th
 `STORAGE_PUBLIC_URL=http://<address>:9102` in `.env`. For payments, do it with the `payments` port 9300 and
 `PAYMENT_PUBLIC_URL`.
 
+## Production
+
+The API and worker images run with `APP_ENV=production` and do not start with the secrets of `.env.example`, without
+`MIDTRANS_SERVER_KEY` (anyone can "pay" in the simulator) or with `RATE_LIMITS=off`. `docker-compose.yml` is for
+development, so it sets `APP_ENV=development` unless `.env` says otherwise.
+
 ## Pay with Midtrans
 
 Payments use a built-in simulator until `MIDTRANS_SERVER_KEY` and `MIDTRANS_SIGNATURE_KEY` are set in `.env`. Take

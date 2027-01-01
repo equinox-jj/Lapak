@@ -17,7 +17,9 @@ var (
 	ErrNotPending       = apperr.New("INVALID_TRANSITION", "Only an unpaid checkout can be cancelled.")
 	ErrCartEmpty        = apperr.New("CONFLICT", "Your cart is empty.")
 	ErrNotDraft         = apperr.New("INVALID_TRANSITION", "This draft was already confirmed, cancelled or is too old.")
-	ErrOwnStore         = apperr.New("ITEM_UNAVAILABLE", "You cannot buy from your own store.")
+	ErrTooManyUnpaid    = apperr.New("CONFLICT",
+		fmt.Sprintf("You have %d unpaid checkouts. Pay or cancel one first.", maxUnpaid))
+	ErrOwnStore = apperr.New("ITEM_UNAVAILABLE", "You cannot buy from your own store.")
 )
 
 // Values of checkouts.status that this module compares.
@@ -26,6 +28,10 @@ const (
 	statusPending   = "pending"
 	statusCancelled = "cancelled"
 )
+
+// maxUnpaid is how many unpaid checkouts a user can have, because each holds stock
+// (BR-PAY-8).
+const maxUnpaid = 3
 
 const (
 	// TopicExpired is written when a checkout was not paid in time.

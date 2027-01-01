@@ -22,6 +22,7 @@ type Handler struct {
 	service  *Service
 	files    *storage.Storage
 	stopping <-chan struct{} // closed when the app stops, to end the streams
+	streams  streamCounter
 }
 
 func NewHandler(lc fx.Lifecycle, service *Service, files *storage.Storage) *Handler {

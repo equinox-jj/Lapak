@@ -1,6 +1,7 @@
 name: lapak
 
 x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-development}
   DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
   REDIS_URL: redis://redis:6379/0
   WEB_URL: ${WEB_URL}

@@ -509,25 +509,32 @@ func TestFailedPayment(t *testing.T) {
 // Payments that arrive while their checkouts expire end in one of two ways: paid
 // and sold, or expired and refunded.
 func TestPaymentsRaceWithExpiry(t *testing.T) {
-	const n = 20
-	seller, p := newSellerClient(t), newPayer(t)
+	const n, each = 20, 3 // a buyer cannot have more unpaid checkouts
+	seller := newSellerClient(t)
 	var canceller *checkout.Canceller
 	newAPI(t, &canceller)
 	boot := seller.stocked("Boot", 1000, n)
 
 	var (
+		payers    [n]payer
 		checkouts [n]openapi.Checkout
 		payments  [n]openapi.Payment
 		events    [n]paysandbox.Event
 	)
 
 	for i := range n {
-		checkouts[i] = p.ordered(boot, 1)
-		payments[i], events[i] = p.started(checkouts[i])
+		if i%each == 0 {
+			payers[i] = newPayer(t)
+		} else {
+			payers[i] = payers[i-1]
+		}
+
+		checkouts[i] = payers[i].ordered(boot, 1)
+		payments[i], events[i] = payers[i].started(checkouts[i])
 	}
 
-	for _, c := range checkouts {
-		p.timeOut(c.Id)
+	for i, c := range checkouts {
+		payers[i].timeOut(c.Id)
 	}
 
 	var wg sync.WaitGroup
@@ -541,7 +548,7 @@ func TestPaymentsRaceWithExpiry(t *testing.T) {
 
 	for i := range n { // the last to expire comes first
 		wg.Go(func() {
-			if code := p.report(events[n-1-i]); code != 200 {
+			if code := payers[n-1-i].report(events[n-1-i]); code != 200 {
 				t.Errorf("got %d", code)
 			}
 		})
@@ -551,6 +558,7 @@ func TestPaymentsRaceWithExpiry(t *testing.T) {
 
 	sold := 0
 	for i, c := range checkouts {
+		p := payers[i]
 		if p.get(c.Id).Status == "paid" {
 			sold++
 			p.checkPaidOnce(c)
