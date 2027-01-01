@@ -29,6 +29,23 @@ type shippingAddress struct {
 	PostalCode    string `json:"postalCode"`
 }
 
+// LockAndCountPending returns how many unpaid checkouts the user has. The user's
+// other checkouts wait until the transaction ends.
+func (r *Repository) LockAndCountPending(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (int64, error) {
+	q := db.New(tx)
+	if err := q.LockUser(ctx, userID); err != nil {
+		return 0, fmt.Errorf("lock user: %w", err)
+	}
+
+	// A later statement, which sees what the others did.
+	n, err := q.CountPendingCheckouts(ctx, userID)
+	if err != nil {
+		return 0, fmt.Errorf("count pending checkouts: %w", err)
+	}
+
+	return n, nil
+}
+
 // Insert adds a pending checkout without orders.
 func (r *Repository) Insert(ctx context.Context, tx pgx.Tx, userID uuid.UUID, total int64) (uuid.UUID, error) {
 	id, err := db.New(tx).InsertCheckout(ctx, db.InsertCheckoutParams{UserID: userID, Total: total})

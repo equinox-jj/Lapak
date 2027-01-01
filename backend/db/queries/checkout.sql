@@ -3,6 +3,9 @@
 INSERT INTO checkouts (user_id, total, expires_at) VALUES (@user_id, @total, now() + interval '15 minutes')
 RETURNING id;
 
+-- name: CountPendingCheckouts :one
+SELECT count(*) FROM checkouts WHERE user_id = @user_id AND status = 'pending';
+
 -- name: InsertOrder :one
 -- The date is the one in Jakarta.
 INSERT INTO orders (checkout_id, store_id, order_number, shipping_address, shipping_service,

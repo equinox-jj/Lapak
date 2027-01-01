@@ -10,30 +10,53 @@ import (
 
 	"github.com/equinox-jj/Lapak/backend/internal/gen/openapi"
 	"github.com/equinox-jj/Lapak/backend/internal/httpx"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/ratelimit"
 )
+
+// networkLimit is for all operations together, so that one network cannot try many
+// accounts.
+var networkLimit = ratelimit.Rule{Name: "auth-network", Max: 30, Window: time.Minute}
 
 type Handler struct {
 	service *Service
 	limiter *ratelimit.Limiter
+	cfg     config.Config
 }
 
-func NewHandler(service *Service, limiter *ratelimit.Limiter) *Handler {
-	return &Handler{service: service, limiter: limiter}
+func NewHandler(service *Service, limiter *ratelimit.Limiter, cfg config.Config) *Handler {
+	return &Handler{service: service, limiter: limiter, cfg: cfg}
 }
 
-// limit allows 5 requests a minute per operation, IP and email. The email is
-// empty for operations that have none. It reports whether to continue.
+// limit refuses requests over the limits of the network, of the network and email
+// together, and of the email. The email is empty for operations that have none. It
+// reports whether to continue.
 func (h *Handler) limit(c *gin.Context, operation, email string) bool {
-	rule := ratelimit.Rule{Name: operation, Max: 5, Window: time.Minute}
-	email = strings.ToLower(strings.TrimSpace(email))
-
-	if err := h.limiter.Allow(c.Request.Context(), rule, httpx.ClientNetwork(c), email); err != nil {
+	if err := h.allow(c, operation, strings.ToLower(strings.TrimSpace(email))); err != nil {
 		httpx.Fail(c, err)
 		return false
 	}
 
 	return true
+}
+
+func (h *Handler) allow(c *gin.Context, operation, email string) error {
+	ctx, network := c.Request.Context(), httpx.ClientNetwork(c)
+
+	// The load test signs everyone in from one address.
+	if err := h.limiter.Allow(ctx, networkLimit, network); err != nil && !h.cfg.RateLimitsOff {
+		return err
+	}
+
+	rule := ratelimit.Rule{Name: operation, Max: 5, Window: time.Minute}
+	if err := h.limiter.Allow(ctx, rule, network, email); err != nil || email == "" {
+		return err
+	}
+
+	// Against guessing from many networks. It is more than the rule above lets one
+	// network use, or anyone could lock others out.
+	account := ratelimit.Rule{Name: operation + "-account", Max: 100, Window: 15 * time.Minute}
+	return h.limiter.Allow(ctx, account, email)
 }
 
 func (h *Handler) Register(c *gin.Context) {

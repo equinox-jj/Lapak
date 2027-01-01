@@ -1041,7 +1041,8 @@ paths:
       summary: Order everything in the cart
       description: >-
         Adds one order per store and holds the stock for 15 minutes. All of it happens or nothing. The
-        cart keeps its items.
+        cart keeps its items. A user with 3 unpaid checkouts gets CONFLICT until one is paid, cancelled
+        or expired.
       tags: [Checkout]
       x-permission: order:create
       parameters:
@@ -1119,7 +1120,7 @@ paths:
       summary: Order what an assistant drafted
       description: >-
         Works like creating a checkout: it orders what is in the cart now, at current prices, and only this
-        request decides the voucher. A draft that was confirmed, cancelled or is too old gives INVALID_TRANSITION.
+        request decides the voucher. The limit on unpaid checkouts is the same. A draft that was confirmed, cancelled or is too old gives INVALID_TRANSITION.
       tags: [Checkout]
       x-permission: order:create
       parameters:
@@ -1264,7 +1265,8 @@ paths:
       description: >-
         Server-sent events. Each has the type `status`, an ID and an OrderEvent as its data. It starts
         with every status so far, or with those after Last-Event-ID. The server ends the stream after 15
-        minutes at most; connect again with a current access token.
+        minutes at most; connect again with a current access token. A user with 5 open streams gets
+        RATE_LIMITED.
       tags: [Order]
       x-permission: order:read_own
       parameters:

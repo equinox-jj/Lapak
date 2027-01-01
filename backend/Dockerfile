@@ -17,10 +17,13 @@ ENTRYPOINT ["/goose", "-dir", "/migrations"]
 CMD ["up"]
 
 FROM gcr.io/distroless/static-debian12:nonroot AS worker
+# Refuses the settings of .env.example. docker-compose.yml turns it off.
+ENV APP_ENV=production
 COPY --from=build /out/worker /worker
 ENTRYPOINT ["/worker"]
 
 FROM gcr.io/distroless/static-debian12:nonroot AS seed
+ENV APP_ENV=production
 COPY --from=build /out/seed /seed
 ENTRYPOINT ["/seed"]
 
@@ -30,6 +33,7 @@ EXPOSE 8080
 ENTRYPOINT ["/paysandbox"]
 
 FROM gcr.io/distroless/static-debian12:nonroot AS api
+ENV APP_ENV=production
 COPY --from=build /out/api /api
 EXPOSE 8080
 ENTRYPOINT ["/api"]

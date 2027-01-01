@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -23,7 +24,41 @@ const (
 	streamPing    = 15 * time.Second // keeps proxies from closing a quiet stream
 	streamMaxAge  = 15 * time.Minute // as an access token, which is checked only at the start
 	streamTimeout = 10 * time.Second // of one write
+
+	maxStreams = 5 // of one user, on this process
 )
+
+// streamCounter counts the open streams of each user. The zero value is ready.
+type streamCounter struct {
+	mu   sync.Mutex
+	open map[uuid.UUID]int
+}
+
+// add reports false when the user has too many. Otherwise remove must follow.
+func (s *streamCounter) add(userID uuid.UUID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.open[userID] >= maxStreams {
+		return false
+	}
+
+	if s.open == nil {
+		s.open = map[uuid.UUID]int{}
+	}
+
+	s.open[userID]++
+	return true
+}
+
+func (s *streamCounter) remove(userID uuid.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.open[userID]--; s.open[userID] == 0 {
+		delete(s.open, userID)
+	}
+}
 
 func (h *Handler) StreamOrderEvents(c *gin.Context, id string, params openapi.StreamOrderEventsParams) {
 	orderID, err := uuid.Parse(id)
@@ -37,6 +72,13 @@ func (h *Handler) StreamOrderEvents(c *gin.Context, id string, params openapi.St
 		httpx.Fail(c, err)
 		return
 	}
+
+	if !h.streams.add(userID) {
+		httpx.Fail(c, errTooManyStreams)
+		return
+	}
+
+	defer h.streams.remove(userID)
 
 	var last int64
 	if params.LastEventID != nil {

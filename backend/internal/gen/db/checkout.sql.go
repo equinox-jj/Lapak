@@ -91,6 +91,17 @@ func (q *Queries) ConfirmDraftCheckout(ctx context.Context, arg ConfirmDraftChec
 	return err
 }
 
+const countPendingCheckouts = `-- name: CountPendingCheckouts :one
+SELECT count(*) FROM checkouts WHERE user_id = $1 AND status = 'pending'
+`
+
+func (q *Queries) CountPendingCheckouts(ctx context.Context, userID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPendingCheckouts, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const expireDraftCheckouts = `-- name: ExpireDraftCheckouts :exec
 UPDATE checkouts SET status = 'expired' WHERE status = 'draft' AND expires_at <= now()
 `

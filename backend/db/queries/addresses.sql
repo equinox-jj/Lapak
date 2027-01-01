@@ -1,5 +1,5 @@
 -- name: LockUser :exec
--- Makes changes to one user's addresses take turns.
+-- Makes changes to one user's addresses take turns, and so do their checkouts.
 SELECT id FROM users WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: ListAddresses :many

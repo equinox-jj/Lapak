@@ -69,7 +69,7 @@ func (s *Service) checkPassword(ctx context.Context, email, password string) (Cr
 		hash = creds.PasswordHash
 	}
 
-	ok, err := verifyPassword(password, hash)
+	ok, err := verifyPassword(ctx, password, hash)
 	if err != nil {
 		return Credentials{}, err
 	}

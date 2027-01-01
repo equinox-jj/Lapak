@@ -32,8 +32,13 @@ type Service struct {
 	dummyHash string
 }
 
-func NewService(pool *pgxpool.Pool, repo *Repository, s *signer, g *google) *Service {
-	return &Service{pool: pool, repo: repo, signer: s, google: g, dummyHash: hashPassword("")}
+func NewService(pool *pgxpool.Pool, repo *Repository, s *signer, g *google) (*Service, error) {
+	dummyHash, err := hashPassword(context.Background(), "")
+	if err != nil {
+		return nil, err
+	}
+
+	return &Service{pool: pool, repo: repo, signer: s, google: g, dummyHash: dummyHash}, nil
 }
 
 // Register creates a customer and queues their verification email.
@@ -45,10 +50,13 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 		return User{}, err
 	}
 
-	hash := hashPassword(in.Password) // slow, so before the transaction
+	hash, err := hashPassword(ctx, in.Password) // slow, so before the transaction
+	if err != nil {
+		return User{}, err
+	}
 
 	var user User
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
 		if user, err = s.repo.InsertUser(ctx, tx, in.Email, hash, in.FullName); err != nil {
 			return err
@@ -76,9 +84,13 @@ func (s *Service) EnsureAccount(ctx context.Context, email, password, fullName s
 		return uuid.UUID{}, err
 	}
 
+	hash, err := hashPassword(ctx, password) // slow, so before the transaction
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+
 	var user User
-	hash := hashPassword(password) // slow, so before the transaction
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
 		if user, err = s.repo.InsertUser(ctx, tx, in.Email, hash, in.FullName); err != nil {
 			return err
@@ -144,7 +156,10 @@ func (s *Service) ResetPassword(ctx context.Context, token, password string) err
 		return apperr.Validation(problem...)
 	}
 
-	hash := hashPassword(password) // slow, so before the transaction
+	hash, err := hashPassword(ctx, password) // slow, so before the transaction
+	if err != nil {
+		return err
+	}
 
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		userID, err := s.repo.UseToken(ctx, tx, purposeResetPassword, hashToken(token))
