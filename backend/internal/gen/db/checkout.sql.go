@@ -293,6 +293,49 @@ func (q *Queries) ListCheckoutOrders(ctx context.Context, checkoutID uuid.UUID) 
 	return items, nil
 }
 
+const listUnpaidReservations = `-- name: ListUnpaidReservations :many
+SELECT r.variant_id, COALESCE(sum(r.quantity) FILTER (WHERE r.status = 'active'), 0)::bigint AS held,
+       count(*) AS times
+FROM checkouts c
+JOIN stock_reservations r ON r.checkout_id = c.id
+WHERE c.user_id = $1 AND r.variant_id = ANY($2::uuid[])
+  AND (r.status = 'active' OR (r.status = 'released' AND c.expires_at > now() - interval '24 hours'))
+GROUP BY r.variant_id
+`
+
+type ListUnpaidReservationsParams struct {
+	UserID     uuid.UUID
+	VariantIds []uuid.UUID
+}
+
+type ListUnpaidReservationsRow struct {
+	VariantID uuid.UUID
+	Held      int64
+	Times     int64
+}
+
+// What the user's unpaid checkouts hold of each variant, and how many checkouts
+// reserved it without paying, now or in the last 24 hours.
+func (q *Queries) ListUnpaidReservations(ctx context.Context, arg ListUnpaidReservationsParams) ([]ListUnpaidReservationsRow, error) {
+	rows, err := q.db.Query(ctx, listUnpaidReservations, arg.UserID, arg.VariantIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUnpaidReservationsRow{}
+	for rows.Next() {
+		var i ListUnpaidReservationsRow
+		if err := rows.Scan(&i.VariantID, &i.Held, &i.Times); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockCheckout = `-- name: LockCheckout :one
 SELECT status, total, expires_at, (expires_at <= now())::bool AS is_late FROM checkouts
 WHERE id = $1 AND user_id = $2

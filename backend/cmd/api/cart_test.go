@@ -147,7 +147,7 @@ func TestCartRefusals(t *testing.T) {
 		t.Errorf("got %s", w.Body)
 	}
 
-	for _, quantity := range []int{-1, 0, 1001} {
+	for _, quantity := range []int{-1, 0, 21} {
 		s.expect(s.set(boot, quantity), 422, "VALIDATION_ERROR")
 	}
 

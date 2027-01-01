@@ -364,6 +364,104 @@ func TestUnpaidCheckoutLimit(t *testing.T) {
 	b.expect(b.order(uuid.NewString(), ""), 409, "CONFLICT")
 }
 
+func TestStockHoldingLimit(t *testing.T) {
+	seller, b := newSellerClient(t), newBuyer(t)
+	boot, lamp := seller.stocked("Boot", 1000, 100), seller.stocked("Lamp", 1000, 100)
+	b.expect(b.set(boot, 21), 422, "VALIDATION_ERROR")
+
+	// All unpaid checkouts count together, also when they are created at the same time.
+	b.cart(b.set(boot, 8))
+	responses := make([]*httptest.ResponseRecorder, 3)
+	var wg sync.WaitGroup
+	for i := range responses {
+		wg.Go(func() { responses[i] = b.order(uuid.NewString(), "") })
+	}
+	wg.Wait()
+
+	var created []openapi.Checkout
+	for _, w := range responses {
+		if w.Code == 201 {
+			created = append(created, b.checkout(w, 201))
+			continue
+		}
+
+		b.expect(w, 409, "CONFLICT")
+		if !strings.Contains(w.Body.String(), "at most 20 of Boot") {
+			t.Errorf("got %s", w.Body)
+		}
+	}
+
+	if _, reserved := seller.levels(boot); len(created) != 2 || reserved != 16 {
+		t.Fatalf("%d checkouts, %d reserved", len(created), reserved)
+	}
+
+	// Exactly the limit is fine, and so are other items and other buyers.
+	b.ordered(boot, 4)
+	if b.cancel(created[0].Id) != 204 {
+		t.Fatal("not cancelled")
+	}
+
+	b.expect(b.call("DELETE", "/items/"+boot, ""), 200, "")
+	b.ordered(lamp, 20)
+	newBuyer(t).ordered(boot, 20)
+
+	// A cart from before the limit cannot hold more either.
+	old := newBuyer(t)
+	old.cart(old.set(boot, 1))
+	old.exec(`UPDATE cart_items i SET quantity = 21 FROM carts c JOIN users u ON u.id = c.user_id
+		WHERE c.id = i.cart_id AND u.email = $1`, old.email)
+	old.expect(old.order(uuid.NewString(), ""), 409, "CONFLICT")
+}
+
+func TestReservingAgainWithoutPaying(t *testing.T) {
+	seller, p := newSellerClient(t), newPayer(t)
+	var canceller *checkout.Canceller
+	newAPI(t, &canceller)
+	boot, lamp := seller.stocked("Boot", 1000, 100), seller.stocked("Lamp", 1000, 100)
+
+	paid := p.ordered(boot, 1)
+	_, event := p.started(paid)
+	if code := p.report(event); code != 200 {
+		t.Fatalf("got %d", code)
+	}
+
+	// Cancelled and expired checkouts both count, and the paid one does not.
+	var last openapi.Checkout
+	for i := range 5 {
+		last = p.ordered(boot, 1)
+		if i%2 == 0 {
+			if p.cancel(last.Id) != 204 {
+				t.Fatal("not cancelled")
+			}
+			continue
+		}
+
+		p.timeOut(last.Id)
+		if err := canceller.ExpireDue(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	p.cart(p.set(boot, 1))
+	w := p.order(uuid.NewString(), "")
+	p.expect(w, 409, "CONFLICT")
+	if !strings.Contains(w.Body.String(), "Boot") || !strings.Contains(w.Body.String(), "without paying") {
+		t.Errorf("got %s", w.Body)
+	}
+
+	if _, reserved := seller.levels(boot); reserved != 0 {
+		t.Errorf("%d reserved", reserved)
+	}
+
+	// Other buyers and other items are not held back, and a day later it works again.
+	newBuyer(t).ordered(boot, 1)
+	p.expect(p.call("DELETE", "/items/"+boot, ""), 200, "")
+	p.ordered(lamp, 1)
+	p.expect(p.call("DELETE", "/items/"+lamp, ""), 200, "")
+	p.exec(`UPDATE checkouts SET expires_at = now() - interval '25 hours' WHERE id = $1::uuid`, last.Id)
+	p.ordered(boot, 1)
+}
+
 // TestManyBuyersFewItems is NFR-REL-1. It calls the service, because signing in
 // 500 users takes too long.
 func TestManyBuyersFewItems(t *testing.T) {

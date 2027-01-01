@@ -36,11 +36,11 @@ func (s *Service) UserCart(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (Ca
 // (BR-INV-3), so checkout checks again.
 func (s *Service) SetItem(ctx context.Context, owner Owner, variantID uuid.UUID, quantity int) (Cart, error) {
 	var v validate.Fields
-	if quantity < 1 || quantity > maxQuantity {
+	if quantity < 1 || quantity > MaxQuantity {
 		v.Add(apperr.Field{
 			Name:    "quantity",
 			Code:    "OUT_OF_RANGE",
-			Message: "Must be from 1 to " + strconv.Itoa(maxQuantity) + ".",
+			Message: "Must be from 1 to " + strconv.Itoa(MaxQuantity) + ".",
 		})
 	}
 	if err := v.Err(); err != nil {

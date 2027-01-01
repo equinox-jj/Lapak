@@ -33,6 +33,10 @@ const (
 // (BR-PAY-8).
 const maxUnpaid = 3
 
+// maxTimesUnpaid is how often a user can reserve the same variant in 24 hours
+// without paying (BR-PAY-10).
+const maxTimesUnpaid = 5
+
 const (
 	// TopicExpired is written when a checkout was not paid in time.
 	TopicExpired = "checkout.expired"
@@ -77,6 +81,12 @@ type (
 		IsLate bool  // the payment time ran out, maybe before the worker saw it
 
 		ExpiresAt time.Time
+	}
+
+	// unpaid is what a user reserved of one variant without paying.
+	unpaid struct {
+		held  int // units, now
+		times int // checkouts, now or in the last 24 hours
 	}
 
 	// Input is what the client chooses. Prices and totals are never taken from
@@ -188,6 +198,36 @@ func (q Quote) apply(d voucher.Discount) {
 	for i, amount := range d.Amounts {
 		q.Stores[i].Discount = amount
 	}
+}
+
+// checkHolding refuses what would keep too much stock from other buyers. The map is
+// by variant.
+func (q Quote) checkHolding(reserved map[uuid.UUID]unpaid) error {
+	for _, s := range q.Stores {
+		for _, item := range s.Items {
+			u := reserved[item.VariantID]
+			if u.held+item.Quantity > cart.MaxQuantity {
+				return tooManyHeld(item)
+			}
+
+			if u.times >= maxTimesUnpaid {
+				return tooOftenUnpaid(item)
+			}
+		}
+	}
+
+	return nil
+}
+
+func tooManyHeld(i cart.Item) error {
+	return apperr.New("CONFLICT", fmt.Sprintf("You can have at most %d of %s (%s) in unpaid checkouts.",
+		cart.MaxQuantity, i.ProductName, i.SKU))
+}
+
+func tooOftenUnpaid(i cart.Item) error {
+	return apperr.New("CONFLICT", fmt.Sprintf(
+		"You ordered %s (%s) %d times without paying. Pay for an open checkout or try again in 24 hours.",
+		i.ProductName, i.SKU, maxTimesUnpaid))
 }
 
 func itemUnavailable(i cart.Item) error {

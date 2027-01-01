@@ -12,8 +12,11 @@ import (
 )
 
 const (
-	maxItems    = 100  // different variants in one cart
-	maxQuantity = 1000 // of one variant; keeps totals far below the limit of int64
+	// MaxQuantity is how many of one variant a cart can have. Checkout also uses it
+	// for what a user's unpaid checkouts hold together (BR-PAY-9).
+	MaxQuantity = 20
+
+	maxItems = 100 // different variants in one cart
 )
 
 var (
