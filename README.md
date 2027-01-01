@@ -46,6 +46,18 @@ both from **Settings > Access Keys** in the sandbox dashboard of Midtrans, then 
   transferred by hand`. After the transfer, set the status of that row in `refunds` to `succeeded`.
 - **Switching:** payments started with one provider are only confirmed and refunded while that provider is active.
 
+## Send push notifications
+
+Phones get push through Firebase when `FIREBASE_SERVICE_ACCOUNT` is set in `.env`. Without it, people still get
+notifications in the app and by email. Create a key under **Project settings > Service accounts** in the Firebase
+console, and keep the file outside this repository. Then add it in base64 and run `make up`:
+
+```sh
+echo "FIREBASE_SERVICE_ACCOUNT=$(base64 < ~/.config/lapak/firebase.json | tr -d '\n')" >> .env
+```
+
+The app registers a phone with `PUT /v1/me/device-tokens`. It gets push until its session ends.
+
 ## Connect an AI assistant
 
 Assistants connect over MCP with a token from `POST /v1/me/agent-tokens`. They can search, fill the cart and draft a

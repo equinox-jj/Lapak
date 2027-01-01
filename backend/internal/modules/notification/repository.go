@@ -13,9 +13,14 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/gen/db"
 )
 
-type Repository struct{ queries *db.Queries }
+type Repository struct {
+	pool    *pgxpool.Pool
+	queries *db.Queries
+}
 
-func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{queries: db.New(pool)} }
+func NewRepository(pool *pgxpool.Pool) *Repository {
+	return &Repository{pool: pool, queries: db.New(pool)}
+}
 
 // Insert leaves out users who turned this type off in the app.
 func (r *Repository) Insert(ctx context.Context, tx pgx.Tx, m message) error {
@@ -118,6 +123,59 @@ func (r *Repository) EmailRecipient(ctx context.Context, userID uuid.UUID, t Typ
 	}
 
 	return recipient(row), true, nil
+}
+
+// SetPhone replaces the token that the session had.
+func (r *Repository) SetPhone(ctx context.Context, p Phone) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		q := r.queries.WithTx(tx)
+		err := q.ForgetPushToken(ctx, db.ForgetPushTokenParams{Token: p.Token, SessionID: p.SessionID})
+		if err != nil {
+			return fmt.Errorf("forget push token: %w", err)
+		}
+
+		err = q.SetPushToken(ctx, db.SetPushTokenParams{
+			SessionID: p.SessionID,
+			Token:     p.Token,
+			Platform:  p.Platform,
+		})
+		if err != nil {
+			return fmt.Errorf("set push token: %w", err)
+		}
+
+		return nil
+	})
+}
+
+// PushSessions returns the sessions of the phones that these users are signed in on.
+func (r *Repository) PushSessions(ctx context.Context, tx pgx.Tx, userIDs []uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := r.queries.WithTx(tx).ListPushSessions(ctx, userIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list push sessions: %w", err)
+	}
+
+	return ids, nil
+}
+
+// PushToken reports false when the phone should not get this type by push.
+func (r *Repository) PushToken(ctx context.Context, sessionID uuid.UUID, t Type) (string, bool, error) {
+	token, err := r.queries.GetPushToken(ctx, db.GetPushTokenParams{SessionID: sessionID, Type: string(t)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("get push token: %w", err)
+	}
+
+	return token, true, nil
+}
+
+func (r *Repository) DeletePushToken(ctx context.Context, token string) error {
+	if err := r.queries.DeletePushToken(ctx, token); err != nil {
+		return fmt.Errorf("delete push token: %w", err)
+	}
+
+	return nil
 }
 
 func (r *Repository) StoreMembers(

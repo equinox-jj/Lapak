@@ -54,3 +54,28 @@ SELECT id, order_number, store_id FROM orders WHERE checkout_id = @checkout_id O
 SELECT v.sku, p.name AS product_name, p.store_id
 FROM product_variants v JOIN products p ON p.id = v.product_id
 WHERE v.id = @id;
+
+-- name: ForgetPushToken :exec
+-- Another user can sign in on the same phone, which keeps its token.
+DELETE FROM device_tokens WHERE token = @token AND session_id <> @session_id;
+
+-- name: SetPushToken :exec
+INSERT INTO device_tokens (session_id, token, platform) VALUES (@session_id, @token, @platform)
+ON CONFLICT (session_id) DO UPDATE SET token = EXCLUDED.token, platform = EXCLUDED.platform;
+
+-- name: ListPushSessions :many
+-- The signed-in phones of these users.
+SELECT s.id FROM device_tokens d JOIN sessions s ON s.id = d.session_id
+WHERE s.user_id = ANY(@user_ids::uuid[]) AND s.revoked_at IS NULL AND s.expires_at > now();
+
+-- name: GetPushToken :one
+-- Returns no row when the phone should not get this type by push.
+SELECT d.token FROM device_tokens d
+JOIN sessions s ON s.id = d.session_id
+JOIN users u ON u.id = s.user_id
+WHERE s.id = @session_id AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status = 'active'
+  AND NOT EXISTS (SELECT FROM notification_preferences p
+                  WHERE p.user_id = u.id AND p.type = @type AND p.channel = 'push' AND NOT p.enabled);
+
+-- name: DeletePushToken :exec
+DELETE FROM device_tokens WHERE token = @token;

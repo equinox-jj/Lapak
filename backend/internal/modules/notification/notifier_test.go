@@ -13,11 +13,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/mailer"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/outbox"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/push"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/push/pushtest"
 )
 
 // world is a store with an owner and an employee, and an order of a buyer.
@@ -25,6 +28,7 @@ type world struct {
 	t                                         *testing.T
 	pool                                      *pgxpool.Pool
 	n                                         *notifier
+	firebase                                  *pushtest.Firebase
 	Buyer, Owner, Staff, Store, Order, Number string
 	Checkout, Variant                         string
 }
@@ -49,7 +53,13 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 
-	w := &world{t: t, pool: pool, n: newNotifier(pool, NewRepository(pool), m, cfg)}
+	firebase := pushtest.New(t)
+	sender, err := push.New(firebase.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	w := &world{t: t, pool: pool, n: newNotifier(pool, NewRepository(pool), m, sender, cfg), firebase: firebase}
 	w.Buyer, w.Owner, w.Staff = w.user(), w.user(), w.user()
 	w.Number = "ORD-" + uuid.NewString()
 	w.Store = w.id(`INSERT INTO stores (owner_id, name, slug, status)
@@ -320,5 +330,135 @@ func (w *world) getJSON(url string, v any) {
 
 	if err := json.Unmarshal(body, v); err != nil {
 		w.t.Fatal(err)
+	}
+}
+
+// phone signs a user in on a phone with this token.
+func (w *world) phone(userID, token string) uuid.UUID {
+	w.t.Helper()
+	id := uuid.MustParse(w.id(`INSERT INTO sessions (user_id, refresh_token_hash, expires_at)
+		VALUES ($1::uuid, gen_random_uuid()::text, now() + interval '1 day') RETURNING id`, userID))
+	if err := w.n.repo.SetPhone(w.t.Context(), Phone{SessionID: id, Token: token, Platform: "android"}); err != nil {
+		w.t.Fatal(err)
+	}
+
+	return id
+}
+
+// pushes returns the push requests for a user that wait in the outbox.
+func (w *world) pushes(userID string) []string {
+	w.t.Helper()
+	rows, err := w.pool.Query(w.t.Context(), `SELECT o.payload::text FROM outbox_events o
+		JOIN sessions s ON s.id::text = o.payload->>'sessionId'
+		WHERE o.topic = 'notification.push_requested' AND s.user_id = $1::uuid`, userID)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+
+	list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		w.t.Fatal(err)
+	}
+
+	return list
+}
+
+func (w *world) hasPhone(token string) bool {
+	w.t.Helper()
+	return w.id(`SELECT EXISTS (SELECT FROM device_tokens WHERE token = $1)::text`, token) == "true"
+}
+
+func TestPushToEveryPhone(t *testing.T) {
+	w := newWorld(t)
+	tablet, phone := uuid.NewString(), uuid.NewString()
+	w.phone(w.Buyer, tablet)
+	w.phone(w.Buyer, phone)
+	w.phone(w.Owner, uuid.NewString())
+	ended := w.phone(w.Buyer, uuid.NewString())
+	w.id(`UPDATE sessions SET revoked_at = now() WHERE id = $1 RETURNING id`, ended)
+
+	h, e := newOrderHandler(w.n), w.event(w.statusChanged("shipped", ""), "0")
+	w.deliver(h, e)
+	w.deliver(h, e) // a retry asks for nothing again
+
+	requests := w.pushes(w.Buyer)
+	if len(requests) != 2 || len(w.pushes(w.Owner)) != 0 {
+		t.Fatalf("got %q and %q", requests, w.pushes(w.Owner))
+	}
+
+	got := map[string]bool{}
+	for _, r := range requests {
+		w.deliver(newPushHandler(w.n), w.event(r, "0"))
+	}
+
+	for _, m := range w.firebase.Sent() {
+		got[m.Token] = true
+		if m.Notification.Body != "Your order "+w.Number+" was shipped." || m.Data["orderId"] != w.Order ||
+			m.Data["type"] != "order_update" || len(m.Data) != 2 {
+			t.Errorf("got %+v", m)
+		}
+	}
+
+	if len(got) != 2 || !got[tablet] || !got[phone] {
+		t.Errorf("sent to %v", got)
+	}
+}
+
+func TestNoPushWithoutFirebase(t *testing.T) {
+	w := newWorld(t)
+	w.n.push = &push.Sender{}
+	w.phone(w.Buyer, uuid.NewString())
+	w.deliver(newOrderHandler(w.n), w.event(w.statusChanged("shipped", ""), "0"))
+	w.check("buyer", w.Buyer, "Your order "+w.Number+" was shipped.", 1)
+	if got := w.pushes(w.Buyer); len(got) != 0 {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestPushIsHeldBack(t *testing.T) {
+	w := newWorld(t)
+	send := func(session uuid.UUID, kind Type, age string) error {
+		payload := `{"sessionId":"` + session.String() + `","type":"` + string(kind) + `","title":"News","data":{}}`
+		return newPushHandler(w.n).Handle(t.Context(), w.event(payload, age))
+	}
+
+	buyer, loggedOut, expired := w.phone(w.Buyer, uuid.NewString()), w.phone(w.Buyer, uuid.NewString()),
+		w.phone(w.Buyer, uuid.NewString())
+	suspended := w.phone(w.Staff, uuid.NewString())
+	w.id(`UPDATE sessions SET revoked_at = now() WHERE id = $1 RETURNING id`, loggedOut)
+	w.id(`UPDATE sessions SET expires_at = now() WHERE id = $1 RETURNING id`, expired)
+	w.id(`UPDATE users SET status = 'suspended' WHERE id = $1::uuid RETURNING id`, w.Staff)
+	w.disable(w.Buyer, OrderUpdate, Push)
+
+	for name, err := range map[string]error{
+		"disabled":   send(buyer, OrderUpdate, "0"),
+		"logged out": send(loggedOut, AgentDraft, "0"),
+		"expired":    send(expired, AgentDraft, "0"),
+		"suspended":  send(suspended, AgentDraft, "0"),
+		"old":        send(buyer, AgentDraft, "25 hours"),
+	} {
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	if sent := w.firebase.Sent(); len(sent) != 0 {
+		t.Errorf("sent %+v", sent)
+	}
+
+	if err := send(buyer, AgentDraft, "0"); err != nil || len(w.firebase.Sent()) != 1 { // the other types stay on
+		t.Errorf("sent %+v, %v", w.firebase.Sent(), err)
+	}
+}
+
+func TestPushForgetsUnknownPhones(t *testing.T) {
+	w := newWorld(t)
+	for prefix, keep := range map[string]bool{pushtest.Gone: false, pushtest.Mistake: true, pushtest.Down: true} {
+		token := prefix + uuid.NewString()
+		err := newPushHandler(w.n).Handle(t.Context(), w.event(
+			`{"sessionId":"`+w.phone(w.Buyer, token).String()+`","type":"order_update","title":"News"}`, "0"))
+		if (err != nil) != keep || w.hasPhone(token) != keep {
+			t.Errorf("%s: kept is %t, %v", prefix, w.hasPhone(token), err)
+		}
 	}
 }

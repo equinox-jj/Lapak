@@ -36,6 +36,11 @@ type Config struct {
 	SMTPURL  string // smtp://user:password@host:port
 	MailFrom string
 
+	// Only the worker sends push. The key file of the service account is in base64,
+	// and empty turns push off. Tests use another URL.
+	FirebaseServiceAccount string
+	FirebaseURL            string
+
 	// Only the API uses storage, so storage reports these when they are missing.
 	// Clients upload to and read from the public URL, the API uses the other.
 	StorageURL       string
@@ -83,6 +88,9 @@ func Load() (Config, error) {
 		WebURL:        os.Getenv("WEB_URL"),
 		AdminEmail:    os.Getenv("ADMIN_EMAIL"),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
+
+		FirebaseServiceAccount: os.Getenv("FIREBASE_SERVICE_ACCOUNT"),
+		FirebaseURL:            or(os.Getenv("FIREBASE_URL"), "https://fcm.googleapis.com"),
 
 		StorageURL:       os.Getenv("STORAGE_URL"),
 		StoragePublicURL: os.Getenv("STORAGE_PUBLIC_URL"),

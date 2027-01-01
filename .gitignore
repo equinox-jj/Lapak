@@ -4,3 +4,6 @@
 docs/
 /CLAUDE.md
 /.claude/
+
+# Private keys of Firebase service accounts
+*firebase-adminsdk*.json

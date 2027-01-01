@@ -3,6 +3,7 @@ package notification
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/platform/config"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/mailer"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/outbox"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/push"
 )
 
 // maxAge is when an event is no longer news. It also covers those that waited in
@@ -35,11 +37,18 @@ type notifier struct {
 	pool   *pgxpool.Pool
 	repo   *Repository
 	mailer *mailer.Mailer
+	push   *push.Sender
 	webURL string
 }
 
-func newNotifier(pool *pgxpool.Pool, repo *Repository, m *mailer.Mailer, cfg config.Config) *notifier {
-	return &notifier{pool: pool, repo: repo, mailer: m, webURL: strings.TrimSuffix(cfg.WebURL, "/")}
+func newNotifier(
+	pool *pgxpool.Pool,
+	repo *Repository,
+	m *mailer.Mailer,
+	p *push.Sender,
+	cfg config.Config,
+) *notifier {
+	return &notifier{pool: pool, repo: repo, mailer: m, push: p, webURL: strings.TrimSuffix(cfg.WebURL, "/")}
 }
 
 // handle decodes an event, asks compose who should know what, and saves that
@@ -92,6 +101,27 @@ func (n *notifier) save(ctx context.Context, tx pgx.Tx, m message) error {
 			Type:   m.Type,
 			Title:  m.Title,
 			Path:   m.Path,
+		})
+		if err != nil {
+			return err
+		}
+	}
+
+	if !n.push.Enabled() {
+		return nil
+	}
+
+	sessions, err := n.repo.PushSessions(ctx, tx, m.To)
+	if err != nil {
+		return err
+	}
+
+	for _, id := range sessions {
+		err := outbox.Write(ctx, tx, topicPush, pushRequested{
+			SessionID: id,
+			Type:      m.Type,
+			Title:     m.Title,
+			Data:      m.Data,
 		})
 		if err != nil {
 			return err
@@ -277,4 +307,54 @@ You can turn off these emails in your account settings.
 `, to.FullName, event.Title, n.webURL+event.Path),
 		})
 	}}
+}
+
+// newPushHandler sends one push. Like an email, it can arrive twice.
+func newPushHandler(n *notifier) outbox.Handler {
+	return outbox.Handler{Topic: topicPush, Handle: func(ctx context.Context, e outbox.Event) error {
+		// It can have waited while push was off.
+		if !n.push.Enabled() || time.Since(e.CreatedAt) > maxAge {
+			return nil
+		}
+
+		var event pushRequested
+		if err := json.Unmarshal(e.Payload, &event); err != nil {
+			return fmt.Errorf("decode push request: %w", err)
+		}
+
+		token, ok, err := n.repo.PushToken(ctx, event.SessionID, event.Type)
+		if err != nil || !ok {
+			return err
+		}
+
+		err = n.push.Send(ctx, push.Message{
+			Token: token,
+			Title: "Lapak",
+			Body:  event.Title,
+			Data:  event.Data.forPush(event.Type),
+		})
+		if errors.Is(err, push.ErrUnknownToken) {
+			return n.repo.DeletePushToken(ctx, token)
+		}
+
+		return err
+	}}
+}
+
+// forPush has the fields of a notification in the API, as Firebase allows only
+// text.
+func (d Data) forPush(t Type) map[string]string {
+	fields := map[string]string{"type": string(t)}
+	for name, id := range map[string]*uuid.UUID{
+		"orderId":    d.OrderID,
+		"checkoutId": d.CheckoutID,
+		"storeId":    d.StoreID,
+		"variantId":  d.VariantID,
+	} {
+		if id != nil {
+			fields[name] = id.String()
+		}
+	}
+
+	return fields
 }

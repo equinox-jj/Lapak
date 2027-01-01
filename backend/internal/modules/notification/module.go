@@ -21,5 +21,6 @@ var (
 		outbox.AsHandler(newOrderHandler),
 		outbox.AsHandler(newLowStockHandler),
 		outbox.AsHandler(newEmailHandler),
+		outbox.AsHandler(newPushHandler),
 	))
 )
