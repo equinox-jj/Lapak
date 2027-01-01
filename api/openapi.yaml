@@ -1418,6 +1418,25 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/me/device-tokens:
+    put:
+      operationId: setDeviceToken
+      summary: Send push notifications to this phone
+      description: >-
+        Lasts as long as the session, and replaces the token that it had. Call it after signing in and
+        whenever Firebase gives the app a new token.
+      tags: [Me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceTokenRequest" }
+      responses:
+        "204": { description: Saved }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/banners:
     get:
       operationId: listActiveBanners
@@ -2943,7 +2962,13 @@ components:
       enum: [order_update, store_order, low_stock, agent_draft]
     NotificationChannel:
       type: string
-      enum: [in_app, email]
+      enum: [in_app, email, push]
+    DeviceTokenRequest:
+      type: object
+      required: [token, platform]
+      properties:
+        token: { type: string, minLength: 1, maxLength: 4096, description: The registration token from Firebase }
+        platform: { type: string, enum: [android, ios] }
     NotificationPreferencesResponse:
       type: object
       required: [data]

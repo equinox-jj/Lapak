@@ -12,6 +12,30 @@ import (
 	"github.com/google/uuid"
 )
 
+const deletePushToken = `-- name: DeletePushToken :exec
+DELETE FROM device_tokens WHERE token = $1
+`
+
+func (q *Queries) DeletePushToken(ctx context.Context, token string) error {
+	_, err := q.db.Exec(ctx, deletePushToken, token)
+	return err
+}
+
+const forgetPushToken = `-- name: ForgetPushToken :exec
+DELETE FROM device_tokens WHERE token = $1 AND session_id <> $2
+`
+
+type ForgetPushTokenParams struct {
+	Token     string
+	SessionID uuid.UUID
+}
+
+// Another user can sign in on the same phone, which keeps its token.
+func (q *Queries) ForgetPushToken(ctx context.Context, arg ForgetPushTokenParams) error {
+	_, err := q.db.Exec(ctx, forgetPushToken, arg.Token, arg.SessionID)
+	return err
+}
+
 const getEmailRecipient = `-- name: GetEmailRecipient :one
 SELECT u.email, u.full_name FROM users u
 WHERE u.id = $1 AND u.status = 'active' AND u.email_verified_at IS NOT NULL
@@ -62,6 +86,28 @@ func (q *Queries) GetOrderNews(ctx context.Context, id uuid.UUID) (GetOrderNewsR
 		&i.StoreName,
 	)
 	return i, err
+}
+
+const getPushToken = `-- name: GetPushToken :one
+SELECT d.token FROM device_tokens d
+JOIN sessions s ON s.id = d.session_id
+JOIN users u ON u.id = s.user_id
+WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status = 'active'
+  AND NOT EXISTS (SELECT FROM notification_preferences p
+                  WHERE p.user_id = u.id AND p.type = $2 AND p.channel = 'push' AND NOT p.enabled)
+`
+
+type GetPushTokenParams struct {
+	SessionID uuid.UUID
+	Type      string
+}
+
+// Returns no row when the phone should not get this type by push.
+func (q *Queries) GetPushToken(ctx context.Context, arg GetPushTokenParams) (string, error) {
+	row := q.db.QueryRow(ctx, getPushToken, arg.SessionID, arg.Type)
+	var token string
+	err := row.Scan(&token)
+	return token, err
 }
 
 const getVariantNews = `-- name: GetVariantNews :one
@@ -228,6 +274,32 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 	return items, nil
 }
 
+const listPushSessions = `-- name: ListPushSessions :many
+SELECT s.id FROM device_tokens d JOIN sessions s ON s.id = d.session_id
+WHERE s.user_id = ANY($1::uuid[]) AND s.revoked_at IS NULL AND s.expires_at > now()
+`
+
+// The signed-in phones of these users.
+func (q *Queries) ListPushSessions(ctx context.Context, userIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listPushSessions, userIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStoreMembers = `-- name: ListStoreMembers :many
 SELECT DISTINCT ur.user_id FROM user_roles ur
 JOIN role_permissions rp ON rp.role_id = ur.role_id
@@ -297,5 +369,21 @@ func (q *Queries) SetNotificationPreference(ctx context.Context, arg SetNotifica
 		arg.Channel,
 		arg.Enabled,
 	)
+	return err
+}
+
+const setPushToken = `-- name: SetPushToken :exec
+INSERT INTO device_tokens (session_id, token, platform) VALUES ($1, $2, $3)
+ON CONFLICT (session_id) DO UPDATE SET token = EXCLUDED.token, platform = EXCLUDED.platform
+`
+
+type SetPushTokenParams struct {
+	SessionID uuid.UUID
+	Token     string
+	Platform  string
+}
+
+func (q *Queries) SetPushToken(ctx context.Context, arg SetPushTokenParams) error {
+	_, err := q.db.Exec(ctx, setPushToken, arg.SessionID, arg.Token, arg.Platform)
 	return err
 }

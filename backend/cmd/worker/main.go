@@ -19,6 +19,7 @@ import (
 	"github.com/equinox-jj/Lapak/backend/internal/platform/observability"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/outbox"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/postgres"
+	"github.com/equinox-jj/Lapak/backend/internal/platform/push"
 	"github.com/equinox-jj/Lapak/backend/internal/platform/schedule"
 )
 
@@ -29,6 +30,7 @@ func options() fx.Option {
 		config.Module,
 		postgres.Module,
 		mailer.Module,
+		push.Module,
 		auth.WorkerModule,
 		inventory.WorkerModule,
 		voucher.WorkerModule,

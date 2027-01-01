@@ -88,7 +88,7 @@ func TestNotificationPreferences(t *testing.T) {
 		s.expect(w, 200, "")
 
 		var res openapi.NotificationPreferencesResponse
-		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || len(res.Data) != 8 {
+		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || len(res.Data) != 12 {
 			t.Fatalf("got %s, %v", w.Body, err)
 		}
 
@@ -124,8 +124,63 @@ func TestNotificationPreferences(t *testing.T) {
 		t.Errorf("off: %s", got)
 	}
 
+	set("low_stock", "push", "false")
+	if got := off(); got != "order_update in_app, low_stock push" {
+		t.Errorf("off: %s", got)
+	}
+
 	s.expect(set("security", "email", "false"), 422, "VALIDATION_ERROR")
 	s.expect(set("low_stock", "fax", "false"), 422, "VALIDATION_ERROR")
+}
+
+func TestDeviceToken(t *testing.T) {
+	const path = "/v1/me/device-tokens"
+	s, other := newShopper(t), newShopper(t)
+	set := func(s shopper, token, platform string) *httptest.ResponseRecorder {
+		return s.send("PUT", path, s.token, `{"token":"`+token+`","platform":"`+platform+`"}`)
+	}
+
+	// phones lists the tokens that a user has, in the order they signed in.
+	phones := func(s shopper) string {
+		t.Helper()
+		var list string
+		err := s.pool.QueryRow(t.Context(), `SELECT COALESCE(string_agg(d.token, ' ' ORDER BY x.created_at), '')
+			FROM device_tokens d JOIN sessions x ON x.id = d.session_id JOIN users u ON u.id = x.user_id
+			WHERE u.email = $1`, s.email).Scan(&list)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return list
+	}
+
+	first, second := uuid.NewString(), uuid.NewString()
+	for _, token := range []string{first, first, second} { // Firebase replaces tokens
+		s.expect(set(s, token, "android"), 204, "")
+	}
+
+	if got := phones(s); got != second {
+		t.Errorf("got %q", got)
+	}
+
+	tablet := s
+	tablet.token = s.tokens(s.login(s.email, password)).AccessToken
+	s.expect(set(tablet, first, "ios"), 204, "")
+	if got := phones(s); got != second+" "+first {
+		t.Errorf("got %q", got)
+	}
+
+	// Another user signs in on the same phone.
+	s.expect(set(other, second, "android"), 204, "")
+	if mine, theirs := phones(s), phones(other); mine != first || theirs != second {
+		t.Errorf("got %q and %q", mine, theirs)
+	}
+
+	s.expect(set(s, "", "android"), 422, "VALIDATION_ERROR")
+	s.expect(set(s, strings.Repeat("x", 4097), "android"), 422, "VALIDATION_ERROR")
+	s.expect(set(s, first, "web"), 422, "VALIDATION_ERROR")
+	s.expect(s.send("PUT", path, "", "{}"), 401, "UNAUTHORIZED")
+	s.expect(s.send("PUT", path, s.agentToken(everyScope).Secret, "{}"), 403, "AGENT_FORBIDDEN")
 }
 
 // streamed is one server-sent event.

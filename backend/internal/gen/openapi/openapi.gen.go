@@ -79,6 +79,24 @@ func (e CheckoutStatus) Valid() bool {
 	}
 }
 
+// Defines values for DeviceTokenRequestPlatform.
+const (
+	Android DeviceTokenRequestPlatform = "android"
+	Ios     DeviceTokenRequestPlatform = "ios"
+)
+
+// Valid indicates whether the value is a known member of the DeviceTokenRequestPlatform enum.
+func (e DeviceTokenRequestPlatform) Valid() bool {
+	switch e {
+	case Android:
+		return true
+	case Ios:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Ok HealthStatus = "ok"
@@ -98,6 +116,7 @@ func (e HealthStatus) Valid() bool {
 const (
 	Email NotificationChannel = "email"
 	InApp NotificationChannel = "in_app"
+	Push  NotificationChannel = "push"
 )
 
 // Valid indicates whether the value is a known member of the NotificationChannel enum.
@@ -106,6 +125,8 @@ func (e NotificationChannel) Valid() bool {
 	case Email:
 		return true
 	case InApp:
+		return true
+	case Push:
 		return true
 	default:
 		return false
@@ -942,6 +963,17 @@ type DaySales struct {
 	Orders  int                `json:"orders"`
 	Revenue Money              `json:"revenue"`
 }
+
+// DeviceTokenRequest defines model for DeviceTokenRequest.
+type DeviceTokenRequest struct {
+	Platform DeviceTokenRequestPlatform `json:"platform"`
+
+	// Token The registration token from Firebase
+	Token string `json:"token"`
+}
+
+// DeviceTokenRequestPlatform defines model for DeviceTokenRequest.Platform.
+type DeviceTokenRequestPlatform string
 
 // DraftCheckoutRequest defines model for DraftCheckoutRequest.
 type DraftCheckoutRequest struct {
@@ -2268,6 +2300,9 @@ type UpdateAddressJSONRequestBody = UpdateAddressRequest
 // CreateAgentTokenJSONRequestBody defines body for CreateAgentToken for application/json ContentType.
 type CreateAgentTokenJSONRequestBody = CreateAgentTokenRequest
 
+// SetDeviceTokenJSONRequestBody defines body for SetDeviceToken for application/json ContentType.
+type SetDeviceTokenJSONRequestBody = DeviceTokenRequest
+
 // SetNotificationPreferenceJSONRequestBody defines body for SetNotificationPreference for application/json ContentType.
 type SetNotificationPreferenceJSONRequestBody = NotificationPreference
 
@@ -2489,6 +2524,9 @@ type ServerInterface interface {
 	// RevokeAgentToken Stop an agent token at once
 	// (DELETE /v1/me/agent-tokens/{id})
 	RevokeAgentToken(c *gin.Context, id string)
+	// SetDeviceToken Send push notifications to this phone
+	// (PUT /v1/me/device-tokens)
+	SetDeviceToken(c *gin.Context)
 	// ListNotificationPreferences Every type of notification on every channel. All are on until the user turns them off.
 	// (GET /v1/me/notification-preferences)
 	ListNotificationPreferences(c *gin.Context)
@@ -3985,6 +4023,19 @@ func (siw *ServerInterfaceWrapper) RevokeAgentToken(c *gin.Context) {
 	siw.Handler.RevokeAgentToken(c, id)
 }
 
+// SetDeviceToken operation middleware
+func (siw *ServerInterfaceWrapper) SetDeviceToken(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SetDeviceToken(c)
+}
+
 // ListNotificationPreferences operation middleware
 func (siw *ServerInterfaceWrapper) ListNotificationPreferences(c *gin.Context) {
 
@@ -5391,6 +5442,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/notifications/:id/read", wrapper.ReadNotification)
 	router.GET(options.BaseURL+"/v1/me/notification-preferences", wrapper.ListNotificationPreferences)
 	router.PUT(options.BaseURL+"/v1/me/notification-preferences", wrapper.SetNotificationPreference)
+	router.PUT(options.BaseURL+"/v1/me/device-tokens", wrapper.SetDeviceToken)
 	router.GET(options.BaseURL+"/v1/banners", wrapper.ListActiveBanners)
 	router.GET(options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	router.GET(options.BaseURL+"/v1/products", wrapper.ListProducts)

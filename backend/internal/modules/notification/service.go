@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+
+	"github.com/equinox-jj/Lapak/backend/internal/validate"
 )
 
 type Service struct{ repo *Repository }
@@ -55,4 +57,15 @@ func (s *Service) Preferences(ctx context.Context, userID uuid.UUID) ([]Preferen
 
 func (s *Service) SetPreference(ctx context.Context, userID uuid.UUID, p Preference) error {
 	return s.repo.SetPreference(ctx, userID, p)
+}
+
+// SetPhone makes a phone get push until its session ends.
+func (s *Service) SetPhone(ctx context.Context, p Phone) error {
+	var v validate.Fields
+	v.Text("token", p.Token, maxPushTokenLen)
+	if err := v.Err(); err != nil {
+		return err
+	}
+
+	return s.repo.SetPhone(ctx, p)
 }

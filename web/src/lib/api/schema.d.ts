@@ -1155,6 +1155,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/device-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Send push notifications to this phone
+         * @description Lasts as long as the session, and replaces the token that it had. Call it after signing in and whenever Firebase gives the app a new token.
+         */
+        put: operations["setDeviceToken"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/banners": {
         parameters: {
             query?: never;
@@ -2367,7 +2387,13 @@ export interface components {
          */
         NotificationType: "order_update" | "store_order" | "low_stock" | "agent_draft";
         /** @enum {string} */
-        NotificationChannel: "in_app" | "email";
+        NotificationChannel: "in_app" | "email" | "push";
+        DeviceTokenRequest: {
+            /** @description The registration token from Firebase */
+            token: string;
+            /** @enum {string} */
+            platform: "android" | "ios";
+        };
         NotificationPreferencesResponse: {
             data: components["schemas"]["NotificationPreference"][];
         };
@@ -4725,6 +4751,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NotificationPreference"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    setDeviceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceTokenRequest"];
             };
         };
         responses: {

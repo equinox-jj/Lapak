@@ -24,16 +24,22 @@ const (
 
 	InApp Channel = "in_app"
 	Email Channel = "email"
+	Push  Channel = "push"
+
+	maxPushTokenLen = 4096 // Firebase does not promise a length
 )
 
 var (
 	types    = []Type{OrderUpdate, StoreOrder, LowStock, AgentDraft}
-	channels = []Channel{InApp, Email}
+	channels = []Channel{InApp, Email, Push}
 )
 
-// topicEmail asks for one email to one user, so that a mail server that fails
+// These ask for one email to one user and one push to one phone, so that a failure
 // does not repeat what others got already.
-const topicEmail = "notification.email_requested"
+const (
+	topicEmail = "notification.email_requested"
+	topicPush  = "notification.push_requested"
+)
 
 type (
 	// Data is what a notification is about, for the client to open.
@@ -78,6 +84,20 @@ type (
 		Type   Type      `json:"type"`
 		Title  string    `json:"title"`
 		Path   string    `json:"path"`
+	}
+
+	pushRequested struct {
+		SessionID uuid.UUID `json:"sessionId"`
+		Type      Type      `json:"type"`
+		Title     string    `json:"title"`
+		Data      Data      `json:"data"`
+	}
+
+	// Phone gets push while the session it signed in with lasts.
+	Phone struct {
+		SessionID uuid.UUID
+		Token     string // from Firebase
+		Platform  string
 	}
 
 	recipient struct{ Email, FullName string }

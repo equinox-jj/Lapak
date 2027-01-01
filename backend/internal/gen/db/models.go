@@ -99,9 +99,9 @@ type Conversation struct {
 }
 
 type DeviceToken struct {
-	Token    string
-	UserID   uuid.UUID
-	Platform string
+	Token     string
+	Platform  string
+	SessionID uuid.UUID
 }
 
 type IdempotencyKey struct {

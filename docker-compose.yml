@@ -48,6 +48,7 @@ services:
       <<: *backend-env
       SMTP_URL: smtp://mail:1025
       MAIL_FROM: ${MAIL_FROM}
+      FIREBASE_SERVICE_ACCOUNT: ${FIREBASE_SERVICE_ACCOUNT:-}
     stop_grace_period: 35s
     restart: unless-stopped
     depends_on: *backend-deps

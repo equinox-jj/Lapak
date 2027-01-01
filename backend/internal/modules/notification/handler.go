@@ -117,7 +117,7 @@ func (h *Handler) SetNotificationPreference(c *gin.Context) {
 	}
 
 	if !req.Channel.Valid() {
-		v.Add(apperr.Field{Name: "channel", Code: "INVALID_FORMAT", Message: "Must be in_app or email."})
+		v.Add(apperr.Field{Name: "channel", Code: "INVALID_FORMAT", Message: "Must be in_app, email or push."})
 	}
 
 	if err := v.Err(); err != nil {
@@ -129,6 +129,35 @@ func (h *Handler) SetNotificationPreference(c *gin.Context) {
 		Type:    Type(req.Type),
 		Channel: Channel(req.Channel),
 		Enabled: req.Enabled,
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) SetDeviceToken(c *gin.Context) {
+	var req openapi.DeviceTokenRequest
+	if err := httpx.Decode(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+
+	if !req.Platform.Valid() {
+		httpx.Fail(c, apperr.Validation(apperr.Field{
+			Name:    "platform",
+			Code:    "INVALID_FORMAT",
+			Message: "Must be android or ios.",
+		}))
+		return
+	}
+
+	err := h.service.SetPhone(c.Request.Context(), Phone{
+		SessionID: httpx.CurrentIdentity(c).SessionID,
+		Token:     req.Token,
+		Platform:  string(req.Platform),
 	})
 	if err != nil {
 		httpx.Fail(c, err)
