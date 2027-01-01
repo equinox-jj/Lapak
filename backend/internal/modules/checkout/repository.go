@@ -46,6 +46,30 @@ func (r *Repository) LockAndCountPending(ctx context.Context, tx pgx.Tx, userID 
 	return n, nil
 }
 
+// Unpaid returns what the user reserved of these variants without paying, by variant.
+// Call it after LockAndCountPending, so that no other checkout can add to it.
+func (r *Repository) Unpaid(
+	ctx context.Context,
+	tx pgx.Tx,
+	userID uuid.UUID,
+	variantIDs []uuid.UUID,
+) (map[uuid.UUID]unpaid, error) {
+	rows, err := db.New(tx).ListUnpaidReservations(ctx, db.ListUnpaidReservationsParams{
+		UserID:     userID,
+		VariantIds: variantIDs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list unpaid reservations: %w", err)
+	}
+
+	reserved := make(map[uuid.UUID]unpaid, len(rows))
+	for _, row := range rows {
+		reserved[row.VariantID] = unpaid{held: int(row.Held), times: int(row.Times)}
+	}
+
+	return reserved, nil
+}
+
 // Insert adds a pending checkout without orders.
 func (r *Repository) Insert(ctx context.Context, tx pgx.Tx, userID uuid.UUID, total int64) (uuid.UUID, error) {
 	id, err := db.New(tx).InsertCheckout(ctx, db.InsertCheckoutParams{UserID: userID, Total: total})

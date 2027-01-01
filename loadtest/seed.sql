@@ -68,6 +68,16 @@ JOIN users u ON u.id = c.user_id
 CROSS JOIN generate_series(0, 2) i
 JOIN product_variants v ON v.sku = 'load-' || (1 + (substr(split_part(u.email::text, '@', 1), 6)::int + i) % 19) || '-1'
 WHERE u.email LIKE 'buyer%@load.test';
+
+-- Buyers order the same cart again and again, which is allowed only 5 times in 24
+-- hours without paying. This makes cancelled checkouts look older.
+CREATE FUNCTION load_age_checkout() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.expires_at := now() - interval '25 hours';
+  RETURN NEW;
+END $$;
+CREATE TRIGGER load_age_checkout BEFORE UPDATE ON checkouts
+FOR EACH ROW WHEN (NEW.status = 'cancelled') EXECUTE FUNCTION load_age_checkout();
 COMMIT;
 
 VACUUM ANALYZE;

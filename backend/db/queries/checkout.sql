@@ -6,6 +6,17 @@ RETURNING id;
 -- name: CountPendingCheckouts :one
 SELECT count(*) FROM checkouts WHERE user_id = @user_id AND status = 'pending';
 
+-- name: ListUnpaidReservations :many
+-- What the user's unpaid checkouts hold of each variant, and how many checkouts
+-- reserved it without paying, now or in the last 24 hours.
+SELECT r.variant_id, COALESCE(sum(r.quantity) FILTER (WHERE r.status = 'active'), 0)::bigint AS held,
+       count(*) AS times
+FROM checkouts c
+JOIN stock_reservations r ON r.checkout_id = c.id
+WHERE c.user_id = @user_id AND r.variant_id = ANY(@variant_ids::uuid[])
+  AND (r.status = 'active' OR (r.status = 'released' AND c.expires_at > now() - interval '24 hours'))
+GROUP BY r.variant_id;
+
 -- name: InsertOrder :one
 -- The date is the one in Jakarta.
 INSERT INTO orders (checkout_id, store_id, order_number, shipping_address, shipping_service,

@@ -193,7 +193,7 @@ func (r *Repository) Merge(ctx context.Context, tx pgx.Tx, userID, cartID uuid.U
 	err = q.MergeSharedCartItems(ctx, db.MergeSharedCartItemsParams{
 		CartID:      cartID,
 		GuestCartID: guestCartID,
-		MaxQuantity: maxQuantity,
+		MaxQuantity: MaxQuantity,
 	})
 	if err != nil {
 		return fmt.Errorf("merge shared cart items: %w", err)
@@ -208,7 +208,7 @@ func (r *Repository) Merge(ctx context.Context, tx pgx.Tx, userID, cartID uuid.U
 		CartID:      cartID,
 		GuestCartID: guestCartID,
 		UserID:      userID,
-		MaxQuantity: maxQuantity,
+		MaxQuantity: MaxQuantity,
 		Room:        max(maxItems-count, 0),
 	})
 	if err != nil {

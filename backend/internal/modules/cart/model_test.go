@@ -30,10 +30,10 @@ func TestGuest(t *testing.T) {
 func TestSubtotalFitsTheLargestCart(t *testing.T) {
 	items := make([]Item, maxItems)
 	for i := range items {
-		items[i] = Item{Price: 1_000_000_000_000, Quantity: maxQuantity, IsSold: true}
+		items[i] = Item{Price: 1_000_000_000_000, Quantity: MaxQuantity, IsSold: true}
 	}
 
-	if got := (StoreItems{Items: items}).Subtotal(); got != 100_000_000_000_000_000 {
+	if got := (StoreItems{Items: items}).Subtotal(); got != 2_000_000_000_000_000 {
 		t.Errorf("got %d", got)
 	}
 }

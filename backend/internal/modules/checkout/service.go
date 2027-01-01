@@ -69,7 +69,7 @@ func NewService(
 }
 
 // Preview returns what a checkout of the user's cart would cost. It fails when
-// that checkout would, except for too many unpaid ones, and changes nothing.
+// that checkout would, except for the limits on unpaid ones, and changes nothing.
 func (s *Service) Preview(ctx context.Context, userID uuid.UUID, in Input) (Quote, error) {
 	var quote Quote
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -164,20 +164,34 @@ func (s *Service) order(
 		return Checkout{}, err
 	}
 
-	unpaid, err := s.repo.LockAndCountPending(ctx, tx, userID)
+	pending, err := s.repo.LockAndCountPending(ctx, tx, userID)
 	if err != nil {
 		return Checkout{}, err
 	}
 
-	if unpaid >= maxUnpaid {
+	if pending >= maxUnpaid {
 		return Checkout{}, ErrTooManyUnpaid
 	}
 
-	var items []inventory.Item
+	var (
+		items      []inventory.Item
+		variantIDs []uuid.UUID
+	)
+
 	for _, store := range quote.Stores {
 		for _, item := range store.Items {
 			items = append(items, inventory.Item{VariantID: item.VariantID, Quantity: item.Quantity})
+			variantIDs = append(variantIDs, item.VariantID)
 		}
+	}
+
+	reserved, err := s.repo.Unpaid(ctx, tx, userID, variantIDs)
+	if err != nil {
+		return Checkout{}, err
+	}
+
+	if err := quote.checkHolding(reserved); err != nil {
+		return Checkout{}, err
 	}
 
 	var discount voucher.Discount
